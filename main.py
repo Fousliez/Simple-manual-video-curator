@@ -6,8 +6,8 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QEventLoop, QLibraryInfo, QSettings, Qt, QTimer, QTranslator, QUrl
-from PySide6.QtGui import QDesktopServices, QColor, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtCore import QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
+from PySide6.QtGui import QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -294,6 +294,8 @@ class VidCurator(QMainWindow):
         self.player.setAudioOutput(self.audio)
         self.audio.setVolume(0.8)
         self.settings = QSettings("VidCurator", "VidCurator-Custom")
+        self.wheel_delta = 0
+        self.player.setPlaybackRate(self.settings.value("playbackRate", 1.0, type=float))
         self.audio.setMuted(self.settings.value("muted", False, type=bool))
         self.video = QVideoWidget()
         self.video.installEventFilter(self)
@@ -450,6 +452,10 @@ class VidCurator(QMainWindow):
         self.undo_btn.clicked.connect(self.undo)
         top.addWidget(self.undo_btn)
         top.addWidget(self.buckets_btn)
+        self.settings_btn = QPushButton("Nastavení")
+        self.settings_btn.setFocusPolicy(Qt.NoFocus)
+        self.settings_btn.clicked.connect(self.show_settings)
+        top.addWidget(self.settings_btn)
         top.addWidget(self.export_btn)
         top.addWidget(self.help_btn)
 
@@ -557,6 +563,13 @@ class VidCurator(QMainWindow):
         self.controls_layout.addWidget(note_card)
         note_card.hide()
         self.controls_layout.addLayout(seek)
+        self.thumbnail_bar = QWidget()
+        self.thumbnail_layout = QHBoxLayout(self.thumbnail_bar)
+        self.thumbnail_layout.setContentsMargins(0, 0, 0, 0)
+        self.controls_layout.addWidget(self.thumbnail_bar)
+        self.thumbnail_bar.hide()
+        self.thumbnail_processes = []
+        self.thumbnail_key = None
         self.controls_layout.addWidget(transport_card)
         self.controls_layout.addWidget(decision_card)
         self.controls_layout.addStretch(1)
@@ -724,6 +737,14 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        if obj is getattr(self, "video", None) and event.type() == QEvent.Wheel:
+            self.wheel_delta += event.angleDelta().y()
+            steps = int(self.wheel_delta / 120)
+            if steps:
+                self.wheel_delta -= steps * 120
+                self.seek(steps * self.seek_seconds * 1000)
+            event.accept()
+            return True
         if obj is getattr(self, "file_label", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
             self.rename_current()
             return True
@@ -1081,6 +1102,8 @@ class VidCurator(QMainWindow):
         self.settings.sync()
 
     def load(self, autoplay=None):
+        self.clear_thumbnails()
+        self.wheel_delta = 0
         if autoplay is None:
             autoplay = self.autoplay_cb.isChecked()
         self._flush_note()
@@ -1376,6 +1399,8 @@ class VidCurator(QMainWindow):
         if self._is_photo():
             return
         self.slider.setRange(0, max(0, ms))
+        if ms > 0:
+            self.refresh_thumbnails(ms)
         self.slider.setEnabled(ms > 0)
         self.time_label.setText(f"{fmt(self.player.position())} / {fmt(ms)}")
         self._update_details()
@@ -1480,6 +1505,92 @@ class VidCurator(QMainWindow):
             )
         QMessageBox.information(self, "Dokončeno", summary)
 
+    def open_bucket(self, index):
+        if self.folder is None:
+            return
+        target = self.folder / self.buckets[index]["folder"]
+        if not target.is_dir():
+            if QMessageBox.question(self, "Cílová složka", "Složka zatím neexistuje. Vytvořit?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            try:
+                target.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                QMessageBox.warning(self, "Nelze vytvořit složku", str(e))
+                return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.resolve())))
+
+    def show_settings(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Nastavení")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Rychlost přehrávání"))
+        speed = QComboBox()
+        for rate in (0.5, 1.0, 1.5, 2.0, 4.0):
+            speed.addItem(f"{rate:g}×", rate)
+        speed.setCurrentIndex(max(0, speed.findData(self.player.playbackRate())))
+        layout.addWidget(speed)
+        thumbs = QCheckBox("Zobrazovat klikací miniatury pod časovou osou (po 10 %)")
+        thumbs.setChecked(self.settings.value("timelineThumbnails", False, type=bool))
+        layout.addWidget(thumbs)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.player.setPlaybackRate(speed.currentData())
+        self.settings.setValue("playbackRate", speed.currentData())
+        self.settings.setValue("timelineThumbnails", thumbs.isChecked())
+        self.settings.sync()
+        self.clear_thumbnails()
+        self.refresh_thumbnails(self.player.duration())
+
+    def clear_thumbnails(self):
+        self.thumbnail_key = None
+        for process in self.thumbnail_processes:
+            process.kill()
+            process.deleteLater()
+        self.thumbnail_processes.clear()
+        while self.thumbnail_layout.count():
+            widget = self.thumbnail_layout.takeAt(0).widget()
+            if widget:
+                widget.deleteLater()
+        self.thumbnail_bar.hide()
+
+    def refresh_thumbnails(self, duration):
+        if not self.settings.value("timelineThumbnails", False, type=bool) or not self.files or self._is_photo() or duration <= 0:
+            return
+        path = self.files[self.index]
+        key = (path, duration)
+        if self.thumbnail_key == key:
+            return
+        self.clear_thumbnails()
+        self.thumbnail_key = key
+        self.thumbnail_bar.show()
+        ffmpeg = shutil.which("ffmpeg")
+        for percent in range(10, 100, 10):
+            btn = QPushButton(f"{percent} %")
+            btn.setFocusPolicy(Qt.NoFocus)
+            btn.setToolTip(f"Přejít na {percent} % videa")
+            btn.clicked.connect(lambda _, p=percent: self.player.setPosition(int(self.player.duration() * p / 100)))
+            self.thumbnail_layout.addWidget(btn, 1)
+            if ffmpeg:
+                process = QProcess(self)
+                self.thumbnail_processes.append(process)
+                process.finished.connect(lambda *_args, p=process, b=btn, k=key: self.thumbnail_ready(p, b, k))
+                process.start(ffmpeg, ["-nostdin", "-v", "error", "-ss", str(duration * percent / 100000), "-i", str(path), "-frames:v", "1", "-vf", "scale=100:56:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-vcodec", "png", "-"])
+
+    def thumbnail_ready(self, process, button, key):
+        if key != self.thumbnail_key or process not in self.thumbnail_processes:
+            return
+        pix = QPixmap()
+        if pix.loadFromData(bytes(process.readAllStandardOutput())):
+            button.setIcon(QIcon(pix))
+            button.setIconSize(pix.size())
+            button.setText("")
+        self.thumbnail_processes.remove(process)
+        process.deleteLater()
+
     def _build_bucket_buttons(self):
         while self.decision_actions.count():
             widget = self.decision_actions.takeAt(0).widget()
@@ -1498,6 +1609,8 @@ class VidCurator(QMainWindow):
             )
             btn.setToolTip(f"{bucket['label']} ({key})")
             btn.clicked.connect(lambda _=False, i=i: self.mark(i))
+            btn.setContextMenuPolicy(Qt.CustomContextMenu)
+            btn.customContextMenuRequested.connect(lambda _, i=i: self.open_bucket(i))
             self.decision_actions.addWidget(btn)
         self.decision_note.setText(
             "  ·  ".join(f"{b['label']} → {b['folder']}/" for b in self.buckets)
