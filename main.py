@@ -1902,6 +1902,14 @@ class VidCurator(QMainWindow):
 
         add_btn = QPushButton("Přidat")
         del_btn = QPushButton("Odebrat")
+        clear_btn = QPushButton("Smazat všechna označení")
+        clear_btn.setEnabled(bool(self.marks))
+
+        def clear_marks():
+            self.cancel_sorting()
+            clear_btn.setEnabled(bool(self.marks))
+
+        clear_btn.clicked.connect(clear_marks)
 
         def add_row():
             row = table.rowCount()
@@ -1931,6 +1939,7 @@ class VidCurator(QMainWindow):
         row_layout = QHBoxLayout()
         row_layout.addWidget(add_btn)
         row_layout.addWidget(del_btn)
+        row_layout.addWidget(clear_btn)
         row_layout.addStretch(1)
         layout.addLayout(row_layout)
         layout.addWidget(QLabel("Rychlé přidání"))
