@@ -742,7 +742,7 @@ class VidCurator(QMainWindow):
             steps = int(self.wheel_delta / 120)
             if steps:
                 self.wheel_delta -= steps * 120
-                self.seek(steps * self.seek_seconds * 1000)
+                self.seek(-steps * self.seek_seconds * 1000)
             event.accept()
             return True
         if obj is getattr(self, "file_label", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
@@ -1522,6 +1522,14 @@ class VidCurator(QMainWindow):
     def show_settings(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Nastavení")
+        dialog.setStyleSheet("""
+            QDialog { background: #141b29; color: #e7ecf5; }
+            QLabel, QCheckBox { color: #e7ecf5; }
+            QComboBox, QPushButton { background: #263348; color: #ffffff; border: 1px solid #53627a; border-radius: 6px; padding: 7px 12px; }
+            QComboBox QAbstractItemView { background: #263348; color: #ffffff; selection-background-color: #16438b; selection-color: #ffffff; }
+            QPushButton:hover { background: #394b65; }
+        """)
+        dialog.setMinimumWidth(440)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Rychlost přehrávání"))
         speed = QComboBox()
