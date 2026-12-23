@@ -632,20 +632,31 @@ class VidCurator(QMainWindow):
             return
         self.open_path(Path(folder))
 
-    def dragEnterEvent(self, event):
+    def _drop_path(self, event):
         urls = event.mimeData().urls()
-        if len(urls) == 1 and urls[0].isLocalFile() and Path(urls[0].toLocalFile()).is_dir():
+        if len(urls) != 1 or not urls[0].isLocalFile():
+            return None
+        path = Path(urls[0].toLocalFile())
+        if path.is_dir() or (path.is_file() and curator.kind(path) == "video"):
+            return path
+        return None
+
+    def dragEnterEvent(self, event):
+        if self._drop_path(event) is not None:
             event.acceptProposedAction()
         else:
             event.ignore()
 
     def dropEvent(self, event):
-        urls = event.mimeData().urls()
-        if len(urls) == 1 and urls[0].isLocalFile() and Path(urls[0].toLocalFile()).is_dir():
-            event.acceptProposedAction()
-            self.open_path(Path(urls[0].toLocalFile()))
-        else:
+        path = self._drop_path(event)
+        if path is None:
             event.ignore()
+            return
+        event.acceptProposedAction()
+        if path.is_dir():
+            self.open_path(path)
+        else:
+            self.open_path(path.parent, dropped_video=path)
 
     def _set_edit_mode(self, enabled):
         self.note_edit.clearFocus()
@@ -747,10 +758,12 @@ class VidCurator(QMainWindow):
         self.settings.sync()
         super().closeEvent(event)
 
-    def open_path(self, folder):
+    def open_path(self, folder, dropped_video=None):
         self._flush_note()
         folder = Path(folder)
         data = state.load(folder)
+        if dropped_video is not None:
+            data["recursive"] = False
         try:
             videos, photos = curator.scan_media(
                 folder,
@@ -765,7 +778,7 @@ class VidCurator(QMainWindow):
                 self, "Žádná média", "V této složce nejsou žádná videa ani fotky."
             )
             return
-        mode = data["mode"] if self._mode_has(data["mode"], videos, photos) else None
+        mode = "videos" if dropped_video is not None else (data["mode"] if self._mode_has(data["mode"], videos, photos) else None)
         save_mode = False
         if mode is None:
             if videos and photos:
@@ -793,7 +806,7 @@ class VidCurator(QMainWindow):
         self.mode = mode
         self._videos, self._photos = videos, photos
         self.files = self._files_for_mode()
-        self.index = self._first_unmarked()
+        self.index = self.files.index(dropped_video) if dropped_video in self.files else self._first_unmarked()
         self.undo_stack = []
         self._build_bucket_buttons()
         self.warning_bar.setVisible(False)
