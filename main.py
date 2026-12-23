@@ -456,6 +456,11 @@ class VidCurator(QMainWindow):
         stage_header.setContentsMargins(0, 0, 0, 0)
         stage_header.setSpacing(16)
         stage_header.addLayout(title_col, 1)
+        self.autoplay_cb = QCheckBox("Automaticky přehrávat další video")
+        self.autoplay_cb.setChecked(self.settings.value("autoplayNext", True, type=bool))
+        self.autoplay_cb.setFocusPolicy(Qt.NoFocus)
+        self.autoplay_cb.toggled.connect(self._save_autoplay)
+        stage_header.addWidget(self.autoplay_cb)
         stage_header.addWidget(self.mode_label)
         stage_header.addWidget(self.mode_combo)
         stage_header.addWidget(self.badge, 0, Qt.AlignVCenter)
@@ -785,7 +790,7 @@ class VidCurator(QMainWindow):
         self.export_btn.setEnabled(True)
         self._apply_mode()
         self._update_counts()
-        self.load()
+        self.load(autoplay=False)
         if save_mode:
             self._save_state()
 
@@ -907,7 +912,13 @@ class VidCurator(QMainWindow):
         except OSError as e:
             QMessageBox.critical(self, "Chyba složky", f"Složku se nepodařilo načíst:\n{e}")
 
-    def load(self, autoplay=True):
+    def _save_autoplay(self, checked):
+        self.settings.setValue("autoplayNext", checked)
+        self.settings.sync()
+
+    def load(self, autoplay=None):
+        if autoplay is None:
+            autoplay = self.autoplay_cb.isChecked()
         self._flush_note()
         if self.note_edit.hasFocus():
             self.note_edit.clearFocus()
