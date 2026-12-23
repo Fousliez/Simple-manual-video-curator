@@ -935,18 +935,27 @@ class VidCurator(QMainWindow):
         self._flush_note()
         folder = Path(folder)
         data = state.load(folder)
+        try:
+            existing = {b["folder"] for b in data["buckets"]}
+            for child in sorted(folder.iterdir(), key=lambda p: p.name.casefold()):
+                if child.is_dir() and not child.is_symlink() and not child.name.startswith(".") and "\\" not in child.name and child.name not in existing:
+                    data["buckets"].append({"id": "auto-folder:" + child.name, "label": child.name, "folder": child.name})
+                    existing.add(child.name)
+        except OSError as e:
+            QMessageBox.warning(self, "Chyba složky", str(e))
+            return
         if dropped_video is not None:
             data["recursive"] = False
         try:
             videos, photos = curator.scan_media(
                 folder,
                 data["recursive"],
-                [b["folder"] for b in data["buckets"]] + data["ignored"],
+                [b["folder"] for b in data["buckets"] if not b["id"].startswith("auto-folder:")] + data["ignored"],
             )
         except OSError as e:
             QMessageBox.critical(self, "Chyba složky", f"Složku se nepodařilo načíst:\n{e}")
             return
-        if not videos and not photos:
+        if not videos and not photos and not any((folder / b["folder"]).is_dir() for b in data["buckets"]):
             QMessageBox.information(
                 self, "Žádná média", "V této složce nejsou žádná videa ani fotky."
             )
@@ -960,7 +969,7 @@ class VidCurator(QMainWindow):
                     return
                 save_mode = True
             else:
-                mode = "videos" if videos else "photos"
+                mode = "videos" if videos or not photos else "photos"
         self.folder = folder
         self.buckets = data["buckets"]
         self.ignored = data["ignored"]
@@ -1101,7 +1110,7 @@ class VidCurator(QMainWindow):
             QMessageBox.critical(self, "Chyba složky", f"Složku se nepodařilo načíst:\n{e}")
 
     def _exclude_dirs(self):
-        return sorted({b["folder"] for b in self.buckets} | set(self.ignored))
+        return sorted({b["folder"] for b in self.buckets if not b["id"].startswith("auto-folder:")} | set(self.ignored))
 
     def _first_unmarked(self):
         return next((i for i, p in enumerate(self.files) if p not in self.marks), 0)
@@ -1329,6 +1338,9 @@ class VidCurator(QMainWindow):
         if not self.files or index >= len(self.buckets):
             return
         path = self.files[self.index]
+        if self._dest_dir(path, self.buckets[index]) == path.parent:
+            QMessageBox.information(self, "Cílová složka", "Soubor už je v této složce.")
+            return
         self.undo_stack.append((path, self.marks.get(path), self.index))
         self.marks[path] = self.buckets[index]["id"]
         self._save_state()
@@ -1498,6 +1510,8 @@ class VidCurator(QMainWindow):
         )
 
     def _dest_dir(self, path, bucket):
+        if bucket["id"].startswith("auto-folder:"):
+            return self.folder / bucket["folder"]
         return self.folder / bucket["folder"] / Path(path).relative_to(self.folder).parent
 
     def _move_jobs(self, jobs):
@@ -1837,15 +1851,16 @@ class VidCurator(QMainWindow):
             )
             btn.setToolTip("")
             btn.clicked.connect(lambda _=False, i=i: self.mark(i))
-            btn.setContextMenuPolicy(Qt.NoContextMenu)
+            btn.setContextMenuPolicy(Qt.CustomContextMenu)
+            btn.customContextMenuRequested.connect(lambda _, i=i: self.open_bucket(i))
             self.decision_actions.addWidget(btn)
         self.decision_note.setText(
             "  ·  ".join(f"{b['label']} → {b['folder']}/" for b in self.buckets)
         )
 
     def _parse_buckets(self, rows):
-        if len(rows) > 9:
-            raise ValueError("Nejvýše 9 kategorií (klávesy 1–9).")
+        if sum(not (r[0] or "").startswith("auto-folder:") for r in rows) > 9:
+            raise ValueError("Nejvýše 9 ručně přidaných kategorií.")
         buckets, ids, folders = [], set(), set()
         for r, (bucket_id, label, folder) in enumerate(rows):
             label, folder = label.strip(), folder.strip()
