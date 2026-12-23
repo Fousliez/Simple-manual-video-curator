@@ -1342,6 +1342,7 @@ class VidCurator(QMainWindow):
             QMessageBox.information(self, "Cílová složka", "Soubor už je v této složce.")
             return
         self.undo_stack.append((path, self.marks.get(path), self.index))
+        self.marks.pop(path, None)
         self.marks[path] = self.buckets[index]["id"]
         self._save_state()
         self._update_counts()
@@ -1674,7 +1675,9 @@ class VidCurator(QMainWindow):
         gallery.setGridSize(QSize(190, 155))
         gallery.setWordWrap(True)
         layout.addWidget(gallery)
-        paths = list(self.files)
+        # Marks retain insertion order in the saved JSON sidecar.
+        order = {path: i for i, path in enumerate(self.marks)}
+        paths = sorted(self.files, key=lambda path: order.get(path, -1), reverse=True)
         bucket_info = {b["id"]: (b["label"], BUCKET_COLORS[i % len(BUCKET_COLORS)]) for i, b in enumerate(self.buckets)}
         def refresh_item(i):
             item = gallery.item(i)
@@ -1689,7 +1692,7 @@ class VidCurator(QMainWindow):
         for i, path in enumerate(paths):
             gallery.addItem(QListWidgetItem(path.name))
             refresh_item(i)
-        gallery.setCurrentRow(self.index)
+        gallery.setCurrentRow(paths.index(self.files[self.index]))
         gallery.scrollToItem(gallery.currentItem())
         gallery.itemDoubleClicked.connect(lambda _: dialog.accept())
         buttons = QDialogButtonBox(QDialogButtonBox.Open | QDialogButtonBox.Close)
@@ -1704,7 +1707,7 @@ class VidCurator(QMainWindow):
             if i < 0 or paths[i] not in self.marks:
                 return
             path = paths[i]
-            self.undo_stack.append((path, self.marks.pop(path), i))
+            self.undo_stack.append((path, self.marks.pop(path), self.files.index(path)))
             self._save_state()
             self._update_counts()
             self._update_badge()
@@ -1781,7 +1784,7 @@ class VidCurator(QMainWindow):
             process.kill()
             process.waitForFinished(1000)
         if result == QDialog.Accepted and gallery.currentRow() >= 0:
-            self.index = gallery.currentRow()
+            self.index = self.files.index(paths[gallery.currentRow()])
             self.load(autoplay=False)
         dialog.deleteLater()
 
