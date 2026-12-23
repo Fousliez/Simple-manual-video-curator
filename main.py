@@ -1837,8 +1837,7 @@ class VidCurator(QMainWindow):
             )
             btn.setToolTip("")
             btn.clicked.connect(lambda _=False, i=i: self.mark(i))
-            btn.setContextMenuPolicy(Qt.CustomContextMenu)
-            btn.customContextMenuRequested.connect(lambda _, i=i: self.open_bucket(i))
+            btn.setContextMenuPolicy(Qt.NoContextMenu)
             self.decision_actions.addWidget(btn)
         self.decision_note.setText(
             "  ·  ".join(f"{b['label']} → {b['folder']}/" for b in self.buckets)
