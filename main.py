@@ -73,10 +73,7 @@ QLabel#counter {
     color:#c7d0e0; font-weight:600; font-size:12px;
     background:#1a2333; border:1px solid #2a3550; border-radius:10px; padding:6px 12px;
 }
-QLabel#counts {
-    color:#aab6c8; font-size:12px; background:#121a29;
-    border:1px solid #223049; border-radius:10px; padding:6px 12px;
-}
+QLabel#counts { color:#aab6c8; font-size:12px; background:transparent; border:none; padding:0; }
 QLabel#hint { color:#78879e; font-size:11px; }
 QLabel#decisionNote { color:#66748c; font-size:11px; }
 QLabel#footerNote {
@@ -330,7 +327,9 @@ class VidCurator(QMainWindow):
         self.recent_menu = QMenu(self.recent_btn)
         self.recent_btn.setMenu(self.recent_menu)
         self.recent_menu.aboutToShow.connect(self._refresh_recent_menu)
-        self.folder_label = ElidedLabel("")
+        self.folder_label = QLabel("")
+        self.folder_label.setTextFormat(Qt.PlainText)
+        self.folder_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         self.counts = QLabel("")
         self.counter = QLabel("0 / 0")
         self.help_btn = QPushButton("?")
