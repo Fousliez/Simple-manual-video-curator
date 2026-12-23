@@ -1902,14 +1902,6 @@ class VidCurator(QMainWindow):
 
         add_btn = QPushButton("Přidat")
         del_btn = QPushButton("Odebrat")
-        clear_btn = QPushButton("Smazat všechna označení")
-        clear_btn.setEnabled(bool(self.marks))
-
-        def clear_marks():
-            self.cancel_sorting()
-            clear_btn.setEnabled(bool(self.marks))
-
-        clear_btn.clicked.connect(clear_marks)
 
         def add_row():
             row = table.rowCount()
@@ -1923,10 +1915,20 @@ class VidCurator(QMainWindow):
                 return
             bucket_id = table.item(row, 0).data(Qt.UserRole)
             if bucket_id and bucket_id in self.marks.values():
-                QMessageBox.warning(
-                    dlg, "Kategorie se používá", "Před odebráním kategorie zruš její označení souborů nebo je přesuň."
-                )
-                return
+                box = QMessageBox(dlg)
+                box.setIcon(QMessageBox.Warning)
+                box.setWindowTitle("Kategorie se používá")
+                box.setText("Před odebráním kategorie zruš její označení souborů nebo je přesuň.")
+                clear = box.addButton("Smazat všechna označení", QMessageBox.ActionRole)
+                close = box.addButton("Zavřít", QMessageBox.RejectRole)
+                box.setDefaultButton(close)
+                box.setEscapeButton(close)
+                box.exec()
+                if box.clickedButton() != clear:
+                    return
+                self.cancel_sorting()
+                if bucket_id in self.marks.values():
+                    return
             table.removeRow(row)
 
         add_btn.clicked.connect(add_row)
@@ -1939,7 +1941,6 @@ class VidCurator(QMainWindow):
         row_layout = QHBoxLayout()
         row_layout.addWidget(add_btn)
         row_layout.addWidget(del_btn)
-        row_layout.addWidget(clear_btn)
         row_layout.addStretch(1)
         layout.addLayout(row_layout)
         layout.addWidget(QLabel("Rychlé přidání"))
