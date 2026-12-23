@@ -145,7 +145,7 @@ QPushButton#finishBtn:disabled {
     background:transparent; border-color:#223049; color:#526078;
 }
 QPushButton#playBtn {
-    min-width:92px; background:#e8edf7; border-color:#e8edf7;
+    background:#e8edf7; border-color:#e8edf7;
     color:#0b0f16; font-weight:700;
 }
 QPushButton#playBtn:hover { background:#ffffff; border-color:#ffffff; }
@@ -379,6 +379,7 @@ class VidCurator(QMainWindow):
         self.volume.setFocusPolicy(Qt.NoFocus)
 
         self.play_btn.setObjectName("playBtn")
+        self.play_btn.setFixedSize(116, 40)
         self.finish_btn.setObjectName("finishBtn")
         self.open_btn.setObjectName("openBtn")
         self.edit_btn.setObjectName("editBtn")
