@@ -1814,6 +1814,25 @@ class VidCurator(QMainWindow):
             self.load(autoplay=False)
         dialog.deleteLater()
 
+    def show_todo(self, parent):
+        dialog = QDialog(parent)
+        dialog.setWindowTitle("Plán úprav")
+        dialog.resize(720, 480)
+        layout = QVBoxLayout(dialog)
+        notes = QPlainTextEdit()
+        notes.setReadOnly(True)
+        notes.setStyleSheet("background:#0b0f16;color:#e7ecf5;")
+        try:
+            content = (Path(__file__).resolve().parent / "TODO.md").read_text(encoding="utf-8")
+            notes.setPlainText(content.replace("- [ ]", "☐").replace("- [x]", "✓"))
+        except OSError as exc:
+            notes.setPlainText("Plán úprav nelze načíst: " + str(exc))
+        layout.addWidget(notes)
+        close = QPushButton("Zavřít")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close, 0, Qt.AlignRight)
+        dialog.exec()
+
     def show_settings(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Nastavení")
@@ -1842,6 +1861,9 @@ class VidCurator(QMainWindow):
         autoplay = QCheckBox("Automaticky přehrávat další video")
         autoplay.setChecked(self.autoplay_cb.isChecked())
         layout.addWidget(autoplay)
+        todo_btn = QPushButton("Plán úprav (TODO)")
+        todo_btn.clicked.connect(lambda: self.show_todo(dialog))
+        layout.addWidget(todo_btn, 0, Qt.AlignLeft)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
