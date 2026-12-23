@@ -432,18 +432,14 @@ class VidCurator(QMainWindow):
         top = QHBoxLayout(header)
         top.setContentsMargins(14, 9, 14, 9)
         top.setSpacing(12)
-        top.addWidget(self.brand_mark)
-        top.addLayout(brand_text)
         divider = QFrame()
         divider.setObjectName("vDivider")
         divider.setFixedSize(1, 30)
-        top.addWidget(divider)
         top.addWidget(self.open_btn)
         top.addWidget(self.recent_btn)
         top.addWidget(self.recursive_cb)
         top.addWidget(self.folder_label, 1)
         top.addWidget(self.counts)
-        top.addWidget(self.counter)
         top.addWidget(self.edit_btn)
         top.addWidget(self.buckets_btn)
         top.addWidget(self.export_btn)
@@ -530,7 +526,6 @@ class VidCurator(QMainWindow):
         self.decision_actions.setSpacing(10)
         decision.addLayout(self.decision_actions)
         decision.addStretch(1)
-        decision.addWidget(self.decision_note)
         decision.addSpacing(8)
         decision.addWidget(self.finish_btn)
 
@@ -578,6 +573,12 @@ class VidCurator(QMainWindow):
         self.setCentralWidget(central)
         self.setStyleSheet(STYLE)
 
+        self.brand_mark.hide()
+        self.brand_title.hide()
+        self.brand_sub.hide()
+        divider.hide()
+        self.counter.hide()
+        self.decision_note.hide()
         self.brand_mark.setAlignment(Qt.AlignCenter)
         self.brand_mark.setFixedSize(36, 36)
         self.badge.setAlignment(Qt.AlignCenter)
@@ -1152,16 +1153,12 @@ class VidCurator(QMainWindow):
             if bid in counts:
                 counts[bid] += 1
         remaining = len(self.files) - sum(counts.values())
-        parts = [f"Zbývá <b>{remaining}</b>"]
-        for i, bucket in enumerate(self.buckets):
-            color = BUCKET_COLORS[i % len(BUCKET_COLORS)]
-            label = html.escape(bucket["label"])
-            parts.append(
-                f"<span style='color:{color}'>{label} "
-                f"<b>{counts[bucket['id']]}</b></span>"
-            )
         self.counts.setTextFormat(Qt.RichText)
-        self.counts.setText(" &nbsp; ".join(parts))
+        self.counts.setText(f"Zbývá <b>{remaining}</b>")
+        for i, bucket in enumerate(self.buckets):
+            item = self.decision_actions.itemAt(i)
+            if item is not None and item.widget() is not None:
+                item.widget().setText(f"{bucket['label']} ({counts[bucket['id']]})")
 
     def mark(self, index):
         if not self.files or index >= len(self.buckets):
