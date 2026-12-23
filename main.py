@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QInputDialog,
     QMainWindow,
     QMessageBox,
     QMenu,
@@ -717,6 +718,9 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        if obj is getattr(self, "file_label", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
+            self.rename_current()
+            return True
         if isinstance(obj, QWidget) and (obj is self or self.isAncestorOf(obj)):
             if event.type() in (QEvent.ShortcutOverride, QEvent.KeyPress) and event.key() in (Qt.Key_Left, Qt.Key_Right) and event.modifiers() == Qt.NoModifier:
                 if QApplication.activeModalWidget() is None and QApplication.activePopupWidget() is None:
@@ -757,6 +761,48 @@ class VidCurator(QMainWindow):
                     self.note_edit.clearFocus()
                     return True
         return super().eventFilter(obj, event)
+
+    def rename_current(self):
+        if not self.files:
+            return
+        src = self.files[self.index]
+        name, ok = QInputDialog.getText(self, "Přejmenovat soubor", "Nový název (bez přípony):", text=src.stem)
+        if not ok or not name.strip():
+            return
+        name = name.strip()
+        if name in (".", "..") or "/" in name or chr(92) in name:
+            QMessageBox.warning(self, "Neplatný název", "Název nesmí obsahovat lomítka.")
+            return
+        dst = src.with_name(name + src.suffix)
+        if dst == src:
+            return
+        if dst.exists():
+            QMessageBox.warning(self, "Soubor již existuje", "Vyber jiný název.")
+            return
+        self._flush_note()
+        self.player.stop()
+        self.player.setSource(QUrl())
+        try:
+            src.rename(dst)
+        except OSError as e:
+            QMessageBox.critical(self, "Přejmenování se nezdařilo", str(e))
+            self.load(autoplay=False)
+            return
+        try:
+            state.move_note(src, dst)
+        except OSError as e:
+            QMessageBox.warning(self, "Poznámku nelze přesunout", str(e))
+        if src in self.marks:
+            self.marks[dst] = self.marks.pop(src)
+        if src in self.notes:
+            self.notes[dst] = self.notes.pop(src)
+        self.undo_stack = [(dst if p == src else p, mark, i) for p, mark, i in self.undo_stack]
+        self.files = [dst if p == src else p for p in self.files]
+        self._videos = [dst if p == src else p for p in self._videos]
+        self._photos = [dst if p == src else p for p in self._photos]
+        self._note_path = dst
+        self._save_state()
+        self.load(autoplay=False)
 
     def focus_note(self):
         if self.files:
