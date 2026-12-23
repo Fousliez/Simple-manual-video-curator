@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QEventLoop, QLibraryInfo, QSettings, Qt, QTimer, QTranslator, QUrl
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QDesktopServices, QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -1242,8 +1242,24 @@ class VidCurator(QMainWindow):
         before = labels.get(current, current or "Neoznačeno")
         after = labels.get(previous, previous or "Neoznačeno")
         details = f"Soubor: {path.name}\nUmístění: {path.parent}\nOznačení: {before} → {after}"
-        if QMessageBox.question(self, "Vrátit poslední akci?", details + "\n\nVrátit toto označení?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
-            return
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Vrátit poslední akci?")
+        dialog.setTextFormat(Qt.PlainText)
+        dialog.setText(details + "\n\nVrátit toto označení?")
+        dialog.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        dialog.setDefaultButton(QMessageBox.No)
+        dialog.setEscapeButton(QMessageBox.No)
+        preview = dialog.addButton("Otevřít video", QMessageBox.ActionRole)
+        while True:
+            dialog.exec()
+            clicked = dialog.clickedButton()
+            if clicked == preview:
+                if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve()))):
+                    QMessageBox.warning(self, "Nelze otevřít", "Nepodařilo se spustit externí přehrávač.")
+                continue
+            if clicked != dialog.button(QMessageBox.Yes):
+                return
+            break
         self.undo_stack.pop()
         index = self.files.index(path)
         if previous is None:
