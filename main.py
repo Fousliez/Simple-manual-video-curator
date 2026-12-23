@@ -755,6 +755,14 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        if obj is getattr(self, "video", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.MiddleButton:
+            if self.files and not self._is_photo():
+                folder = self.files[self.index].parent
+                menu = QMenu(self)
+                action = menu.addAction("Otevřít složku")
+                if menu.exec(event.globalPosition().toPoint()) == action:
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder.resolve())))
+            return True
         if obj is getattr(self, "video", None):
             if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
                 self.video.setFullScreen(not self.video.isFullScreen())
