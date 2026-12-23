@@ -1835,7 +1835,7 @@ class VidCurator(QMainWindow):
                 f"background:{color}; border:1px solid {color}; color:#ffffff;"
                 "font-size:14px; font-weight:700; padding:12px 22px; border-radius:10px;"
             )
-            btn.setToolTip(f"{bucket['label']} ({key})")
+            btn.setToolTip("")
             btn.clicked.connect(lambda _=False, i=i: self.mark(i))
             btn.setContextMenuPolicy(Qt.CustomContextMenu)
             btn.customContextMenuRequested.connect(lambda _, i=i: self.open_bucket(i))
