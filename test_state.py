@@ -28,6 +28,21 @@ class StateTest(unittest.TestCase):
         self.assertEqual(data["ignored"], ["old"])
         self.assertTrue(data["recursive"])
 
+    def test_legacy_default_labels_are_localized_without_changing_paths_or_marks(self):
+        state.save(self.root, {
+            "buckets": [
+                {"id": "accepted", "label": "Accepted", "folder": "accepted"},
+                {"id": "declined", "label": "Own name", "folder": "declined"},
+            ],
+            "marks": {"a.mp4": "accepted"},
+        })
+        data = state.load(self.root)
+        self.assertEqual(data["buckets"], [
+            {"id": "accepted", "label": "Ponechat", "folder": "accepted"},
+            {"id": "declined", "label": "Own name", "folder": "declined"},
+        ])
+        self.assertEqual(data["marks"], {"a.mp4": "accepted"})
+
     def test_corrupt_file_uses_defaults(self):
         (self.root / state.SIDECAR).write_text("{not json", encoding="utf-8")
         data = state.load(self.root)
