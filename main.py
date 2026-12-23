@@ -320,7 +320,7 @@ class VidCurator(QMainWindow):
         self.recent_menu = QMenu(self.recent_btn)
         self.recent_btn.setMenu(self.recent_menu)
         self.recent_menu.aboutToShow.connect(self._refresh_recent_menu)
-        self.folder_label = ElidedLabel("Není vybrána složka")
+        self.folder_label = ElidedLabel("")
         self.counts = QLabel("")
         self.counter = QLabel("0 / 0")
         self.help_btn = QPushButton("?")
