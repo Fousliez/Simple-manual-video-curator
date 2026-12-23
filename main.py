@@ -1,6 +1,8 @@
 import html
 import re
 import sys
+import shutil
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -1250,6 +1252,45 @@ class VidCurator(QMainWindow):
         dialog.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
         dialog.setDefaultButton(QMessageBox.No)
         dialog.setEscapeButton(QMessageBox.No)
+        if curator.kind(path) == "video":
+            thumbnails = QWidget(dialog)
+            strip = QHBoxLayout(thumbnails)
+            strip.setContentsMargins(0, 0, 0, 0)
+            ffmpeg = shutil.which("ffmpeg")
+            ffprobe = shutil.which("ffprobe")
+            duration = 0
+            if ffmpeg and ffprobe:
+                try:
+                    duration = float(subprocess.check_output(
+                        [ffprobe, "-v", "error", "-show_entries", "format=duration",
+                         "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+                        timeout=3, stderr=subprocess.DEVNULL).strip())
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    pass
+            for percent in (25, 50, 75):
+                column = QVBoxLayout()
+                thumb = QLabel("Náhled nedostupný")
+                thumb.setAlignment(Qt.AlignCenter)
+                thumb.setFixedSize(180, 102)
+                if duration > 0:
+                    try:
+                        data = subprocess.check_output(
+                            [ffmpeg, "-nostdin", "-v", "error", "-ss", str(duration * percent / 100),
+                             "-i", str(path), "-frames:v", "1", "-vf", "scale=180:102:force_original_aspect_ratio=decrease",
+                             "-f", "image2pipe", "-vcodec", "png", "-"],
+                            timeout=3, stderr=subprocess.DEVNULL)
+                        pix = QPixmap()
+                        if pix.loadFromData(data):
+                            thumb.setPixmap(pix)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                column.addWidget(thumb)
+                caption = QLabel(f"{percent} %")
+                caption.setAlignment(Qt.AlignCenter)
+                column.addWidget(caption)
+                strip.addLayout(column)
+            grid = dialog.layout()
+            grid.addWidget(thumbnails, grid.rowCount(), 0, 1, grid.columnCount())
         preview = dialog.addButton("Otevřít video", QMessageBox.ActionRole)
         while True:
             dialog.exec()
