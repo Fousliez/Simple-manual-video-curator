@@ -134,13 +134,13 @@ QPushButton#helpBtn {
 }
 QPushButton#helpBtn:hover { border-color:#6366f1; color:#ffffff; background:#1d2740; }
 QPushButton#finishBtn {
-    background:#6366f1; border-color:#8b8df8; color:#ffffff;
-    font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px;
+    background:transparent; border:2px solid #a5a8ff; color:#c7c9ff;
+    font-size:13px; font-weight:700; padding:8px 20px; border-radius:24px;
 }
-QPushButton#finishBtn:hover { background:#7679f5; border-color:#a5a8ff; }
-QPushButton#finishBtn:pressed { background:#5254d8; }
+QPushButton#finishBtn:hover { background:#30315e; border-color:#d0d1ff; }
+QPushButton#finishBtn:pressed { background:#5254d8; color:white; }
 QPushButton#finishBtn:disabled {
-    background:#141b29; border-color:#223049; color:#526078;
+    background:transparent; border-color:#223049; color:#526078;
 }
 QPushButton#playBtn {
     min-width:92px; background:#e8edf7; border-color:#e8edf7;
@@ -343,7 +343,7 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
         self.badge = QLabel("")
         self.badge.setTextFormat(Qt.PlainText)
-        self.finish_btn = QPushButton("Dokončit")
+        self.finish_btn = QPushButton("✓ Dokončit")
         self.edit_btn = QPushButton("Upravit")
         self.edit_btn.setCheckable(True)
         self.edit_btn.setEnabled(False)
@@ -533,6 +533,7 @@ class VidCurator(QMainWindow):
         decision.addLayout(self.decision_actions)
         decision.addStretch(1)
         decision.addSpacing(8)
+        decision.addSpacing(20)
         decision.addWidget(self.finish_btn)
 
         bottom = QHBoxLayout()
@@ -1368,6 +1369,9 @@ class VidCurator(QMainWindow):
         box.setDetailedText("\n".join(lines))
         box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
         box.setDefaultButton(QMessageBox.No)
+        box.setEscapeButton(QMessageBox.No)
+        box.button(QMessageBox.Yes).setText("Přesunout soubory")
+        box.button(QMessageBox.No).setText("Zrušit")
         return box.exec() == QMessageBox.Yes
 
     def finish(self):
