@@ -89,8 +89,13 @@ QComboBox {
 }
 QComboBox::drop-down { border:0; width:18px; }
 QComboBox QAbstractItemView {
-    background:#141b29; color:#dce4f2; selection-background-color:#6366f1;
+    background:#192232; color:#f1f5f9; border:1px solid #53627a;
+    selection-background-color:#16438b; selection-color:#ffffff;
+    outline:0; padding:4px; font-size:13px;
 }
+QComboBox QAbstractItemView::item { min-height:28px; padding:4px 10px; }
+QComboBox QAbstractItemView::item:hover { background:#34445c; color:#ffffff; }
+QComboBox QAbstractItemView::item:selected { background:#16438b; color:#ffffff; }
 
 QFrame#headerBar, QFrame#decisionBar {
     background:#101827; border:1px solid #1e2a3f; border-radius:14px;
@@ -358,6 +363,9 @@ class VidCurator(QMainWindow):
         self.hint_label = QLabel(HINT)
         self.mode_label = QLabel("REŽIM")
         self.mode_combo = QComboBox()
+        self.mode_combo.setView(QListView())
+        self.mode_combo.view().setMinimumWidth(150)
+        self.mode_combo.view().setSpacing(2)
         self.mode_combo.addItems(["Videa", "Fotky", "Obojí"])
         self.brand_mark = QLabel("VC")
         self.brand_title = QLabel("VidCurator")
@@ -495,6 +503,9 @@ class VidCurator(QMainWindow):
         stage_header.addWidget(self.mode_label)
         stage_header.addWidget(self.mode_combo)
         self.sort_combo = QComboBox()
+        self.sort_combo.setView(QListView())
+        self.sort_combo.view().setMinimumWidth(150)
+        self.sort_combo.view().setSpacing(2)
         self.sort_combo.addItems(["Název A–Z", "Název Z–A", "Velikost ↑", "Velikost ↓", "Délka ↑", "Délka ↓"])
         self.sort_combo.setCurrentIndex(max(0, min(5, self.settings.value("sortOrder", 0, type=int))))
         self.sort_combo.currentIndexChanged.connect(self.change_sort)
