@@ -456,7 +456,8 @@ class VidCurator(QMainWindow):
         gallery_btn = QPushButton("Galerie")
         gallery_btn.setFocusPolicy(Qt.NoFocus)
         gallery_btn.clicked.connect(self.show_gallery)
-        top.addWidget(self.folder_label, 1)
+        top.addWidget(self.folder_label)
+        top.addSpacing(12)
         top.addWidget(self.open_btn)
         top.addWidget(self.recent_btn)
         top.addWidget(self.recursive_cb)
@@ -468,6 +469,7 @@ class VidCurator(QMainWindow):
         self.export_btn.hide()
         top.addWidget(self.settings_btn)
         top.addWidget(self.help_btn)
+        top.addStretch(1)
 
         warning = QHBoxLayout(self.warning_bar)
         warning.setContentsMargins(12, 7, 12, 7)
