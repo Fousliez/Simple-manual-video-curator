@@ -6,7 +6,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
+from PySide6.QtCore import QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -23,6 +23,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QInputDialog,
     QMainWindow,
+    QListWidget,
+    QListWidgetItem,
+    QListView,
     QMessageBox,
     QMenu,
     QPlainTextEdit,
@@ -457,6 +460,10 @@ class VidCurator(QMainWindow):
         self.settings_btn.setFocusPolicy(Qt.NoFocus)
         self.settings_btn.clicked.connect(self.show_settings)
         top.addWidget(self.settings_btn)
+        gallery_btn = QPushButton("Galerie")
+        gallery_btn.setFocusPolicy(Qt.NoFocus)
+        gallery_btn.clicked.connect(self.show_gallery)
+        top.addWidget(gallery_btn)
         top.addWidget(self.export_btn)
         top.addWidget(self.help_btn)
 
@@ -592,7 +599,8 @@ class VidCurator(QMainWindow):
         layout.setContentsMargins(22, 18, 22, 16)
         layout.setSpacing(12)
         layout.addWidget(header)
-        layout.addWidget(self.warning_bar)
+        self.warning_text.hide()
+        layout.addWidget(self.warning_bar, 0, Qt.AlignLeft)
         layout.addWidget(self.body_splitter, 1)
 
         central = BackgroundWidget(BACKGROUND)
@@ -1590,6 +1598,93 @@ class VidCurator(QMainWindow):
         rates = self.available_playback_rates()
         actual = preferred if preferred in rates else min(rates)
         self.player.setPlaybackRate(actual)
+
+    def show_gallery(self):
+        if not self.files:
+            return
+        self.player.pause()
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Galerie")
+        dialog.resize(1000, 700)
+        dialog.setStyleSheet("QDialog {background:#141b29;} QListWidget {background:#0b0f16;color:#e7ecf5;} QListWidget::item:selected {background:#16438b;color:white;}")
+        layout = QVBoxLayout(dialog)
+        gallery = QListWidget()
+        gallery.setViewMode(QListView.IconMode)
+        gallery.setResizeMode(QListView.Adjust)
+        gallery.setMovement(QListView.Static)
+        gallery.setIconSize(QSize(160, 90))
+        gallery.setGridSize(QSize(190, 135))
+        gallery.setWordWrap(True)
+        layout.addWidget(gallery)
+        paths = list(self.files)
+        for path in paths:
+            item = QListWidgetItem(path.name)
+            item.setToolTip(str(path))
+            gallery.addItem(item)
+        gallery.setCurrentRow(self.index)
+        gallery.scrollToItem(gallery.currentItem())
+        gallery.itemDoubleClicked.connect(lambda _: dialog.accept())
+        buttons = QDialogButtonBox(QDialogButtonBox.Open | QDialogButtonBox.Close)
+        buttons.button(QDialogButtonBox.Open).setText("Otevřít video")
+        buttons.button(QDialogButtonBox.Close).setText("Zavřít")
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        ffmpeg, probe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+        queue = iter(range(len(paths)))
+        process = QProcess(dialog)
+        cache = getattr(self, "gallery_cache", {})
+        self.gallery_cache = cache
+        active = {}
+        def next_item():
+            if not dialog.isVisible():
+                return
+            for i in queue:
+                path = paths[i]
+                try:
+                    stat = path.stat()
+                    key = (str(path), stat.st_mtime_ns, stat.st_size)
+                except OSError:
+                    continue
+                if key in cache:
+                    gallery.item(i).setIcon(cache[key])
+                    continue
+                if curator.kind(path) != "video" or not ffmpeg or not probe:
+                    continue
+                active.update(i=i, key=key, path=path, phase="probe")
+                process.start(probe, ["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(path)])
+                return
+        def finished(*args):
+            data = bytes(process.readAllStandardOutput())
+            if not dialog.isVisible():
+                return
+            if active.get("phase") == "probe":
+                try:
+                    duration = float(data.strip())
+                except ValueError:
+                    next_item()
+                    return
+                active["phase"] = "image"
+                process.start(ffmpeg, ["-nostdin","-v","error","-ss",str(duration*0.2),"-i",str(active["path"]),"-frames:v","1","-vf","scale=160:90:force_original_aspect_ratio=decrease","-f","image2pipe","-vcodec","png","-"])
+                return
+            pix = QPixmap()
+            if pix.loadFromData(data):
+                icon = QIcon(pix)
+                cache[active["key"]] = icon
+                gallery.item(active["i"]).setIcon(icon)
+            next_item()
+        process.finished.connect(finished)
+        process.errorOccurred.connect(lambda _: QTimer.singleShot(0, next_item))
+        QTimer.singleShot(0, next_item)
+        result = dialog.exec()
+        process.blockSignals(True)
+        if process.state() != QProcess.NotRunning:
+            process.kill()
+            process.waitForFinished(1000)
+        if result == QDialog.Accepted and gallery.currentRow() >= 0:
+            self.index = gallery.currentRow()
+            self.load(autoplay=False)
+        dialog.deleteLater()
 
     def show_settings(self):
         dialog = QDialog(self)
