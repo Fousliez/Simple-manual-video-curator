@@ -443,6 +443,10 @@ class VidCurator(QMainWindow):
         top.addWidget(self.folder_label, 1)
         top.addWidget(self.counts)
         self.edit_btn.hide()
+        self.undo_btn = QPushButton("↶ Zpět")
+        self.undo_btn.setFocusPolicy(Qt.NoFocus)
+        self.undo_btn.clicked.connect(self.undo)
+        top.addWidget(self.undo_btn)
         top.addWidget(self.buckets_btn)
         top.addWidget(self.export_btn)
         top.addWidget(self.help_btn)
@@ -1227,8 +1231,21 @@ class VidCurator(QMainWindow):
 
     def undo(self):
         if not self.undo_stack:
+            QMessageBox.information(self, "Zpět", "Žádná akce k vrácení.")
             return
-        path, previous, index = self.undo_stack.pop()
+        path, previous, index = self.undo_stack[-1]
+        if path not in self.files:
+            QMessageBox.warning(self, "Zpět", "Soubor není v aktuálním seznamu.")
+            return
+        labels = {b["id"]: b["label"] for b in self.buckets}
+        current = self.marks.get(path)
+        before = labels.get(current, current or "Neoznačeno")
+        after = labels.get(previous, previous or "Neoznačeno")
+        details = f"Soubor: {path.name}\nUmístění: {path.parent}\nOznačení: {before} → {after}"
+        if QMessageBox.question(self, "Vrátit poslední akci?", details + "\n\nVrátit toto označení?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        self.undo_stack.pop()
+        index = self.files.index(path)
         if previous is None:
             self.marks.pop(path, None)
         else:
@@ -1237,6 +1254,7 @@ class VidCurator(QMainWindow):
         self._save_state()
         self._update_counts()
         self.load(autoplay=False)
+        QMessageBox.information(self, "Akce vrácena", details + "\n\nSoubor je opět vybraný. Na disku nebyl přesunut.")
 
     def step(self, delta):
         if not self.files:
