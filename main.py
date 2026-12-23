@@ -68,7 +68,7 @@ QLabel#brandTitle { font-size:15px; font-weight:700; color:#f5f7fc; }
 QLabel#brandSub { font-size:11px; color:#7e8ba3; }
 QLabel#eyebrow { font-size:10px; font-weight:700; color:#7e8ba3; }
 QLabel#fileLabel { font-size:20px; font-weight:600; color:#f5f7fc; }
-QLabel#folderLabel { color:#9aa8bf; font-size:12px; }
+QLabel#folderLabel { color:#e7ecf5; font-size:14px; font-weight:700; }
 QLabel#counter {
     color:#c7d0e0; font-weight:600; font-size:12px;
     background:#1a2333; border:1px solid #2a3550; border-radius:10px; padding:6px 12px;
@@ -459,11 +459,11 @@ class VidCurator(QMainWindow):
         top.addWidget(self.open_btn)
         top.addWidget(self.recent_btn)
         top.addWidget(self.recursive_cb)
+        top.addWidget(self.folder_label, 1)
         top.addSpacing(12)
         top.addWidget(gallery_btn)
         top.addWidget(self.undo_btn)
         top.addWidget(self.buckets_btn)
-        top.addWidget(self.folder_label, 1)
         top.addWidget(self.counts)
         top.addSpacing(12)
         top.addWidget(self.export_btn)
@@ -1002,7 +1002,7 @@ class VidCurator(QMainWindow):
 
     def _status_text(self):
         noun = {"videos": "videa", "photos": "fotky", "both": "soubory"}[self.mode]
-        return f"{self.folder.name} ({noun}: {len(self.files)})"
+        return self.folder.name or str(self.folder)
 
     def _mode_has(self, mode, videos, photos):
         return bool(
