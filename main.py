@@ -1674,6 +1674,13 @@ class VidCurator(QMainWindow):
         dialog.resize(1000, 700)
         dialog.setStyleSheet("QDialog {background:#141b29;} QListWidget {background:#0b0f16;color:#e7ecf5;} QListWidget::item:selected {background:#16438b;color:white;}")
         layout = QVBoxLayout(dialog)
+        filter_combo = QComboBox()
+        filter_combo.addItems(["Všechna", "Označená", "Neoznačená"])
+        filter_combo.setStyleSheet("QComboBox, QComboBox QAbstractItemView {background:#263348;color:#ffffff;padding:5px;}")
+        filter_row = QHBoxLayout()
+        filter_row.addWidget(filter_combo)
+        filter_row.addStretch(1)
+        layout.addLayout(filter_row)
         gallery = QListWidget()
         gallery.setViewMode(QListView.IconMode)
         gallery.setResizeMode(QListView.Adjust)
@@ -1700,7 +1707,7 @@ class VidCurator(QMainWindow):
             gallery.addItem(QListWidgetItem(path.name))
             refresh_item(i)
         gallery.setCurrentRow(paths.index(self.files[self.index]))
-        gallery.scrollToItem(gallery.currentItem())
+        gallery.scrollToTop()
         gallery.itemDoubleClicked.connect(lambda _: dialog.accept())
         buttons = QDialogButtonBox(QDialogButtonBox.Open | QDialogButtonBox.Close)
         buttons.button(QDialogButtonBox.Open).setText("Otevřít video")
@@ -1708,7 +1715,19 @@ class VidCurator(QMainWindow):
         unmark = buttons.addButton("Zrušit označení", QDialogButtonBox.ActionRole)
         def update_unmark():
             i = gallery.currentRow()
-            unmark.setEnabled(i >= 0 and paths[i] in self.marks)
+            unmark.setEnabled(i >= 0 and not gallery.item(i).isHidden() and paths[i] in self.marks)
+            buttons.button(QDialogButtonBox.Open).setEnabled(i >= 0 and not gallery.item(i).isHidden())
+        def apply_filter():
+            mode = filter_combo.currentIndex()
+            for i, path in enumerate(paths):
+                marked = path in self.marks
+                gallery.item(i).setHidden((mode == 1 and not marked) or (mode == 2 and marked))
+            current = gallery.currentRow()
+            if current < 0 or gallery.item(current).isHidden():
+                gallery.setCurrentRow(next((i for i in range(len(paths)) if not gallery.item(i).isHidden()), -1))
+            update_unmark()
+            gallery.scrollToTop()
+        filter_combo.currentIndexChanged.connect(lambda _: apply_filter())
         def unmark_current():
             i = gallery.currentRow()
             if i < 0 or paths[i] not in self.marks:
@@ -1719,7 +1738,7 @@ class VidCurator(QMainWindow):
             self._update_counts()
             self._update_badge()
             refresh_item(i)
-            update_unmark()
+            apply_filter()
         unmark.clicked.connect(unmark_current)
         gallery.currentRowChanged.connect(lambda _: update_unmark())
         gallery.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -1790,7 +1809,7 @@ class VidCurator(QMainWindow):
         if process.state() != QProcess.NotRunning:
             process.kill()
             process.waitForFinished(1000)
-        if result == QDialog.Accepted and gallery.currentRow() >= 0:
+        if result == QDialog.Accepted and gallery.currentRow() >= 0 and not gallery.currentItem().isHidden():
             self.index = self.files.index(paths[gallery.currentRow()])
             self.load(autoplay=False)
         dialog.deleteLater()
