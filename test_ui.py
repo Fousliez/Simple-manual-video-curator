@@ -357,7 +357,7 @@ class UITest(unittest.TestCase):
         self.w.files = [bad]
         self.w.index = 0
         main.VidCurator.load(self.w)
-        self.assertIn("Cannot open", self.w.photo.text())
+        self.assertIn("Nelze otevřít", self.w.photo.text())
         self.assertIsNone(self.w._photo_size)
 
     def test_unreadable_raw_shows_error(self):
@@ -366,7 +366,7 @@ class UITest(unittest.TestCase):
         self.w.files = [bad]
         self.w.index = 0
         main.VidCurator.load(self.w)
-        self.assertIn("Cannot open", self.w.photo.text())
+        self.assertIn("Nelze otevřít", self.w.photo.text())
         self.assertIsNone(self.w._photo_size)
 
     def test_open_mixed_counts_raw_as_photo(self):
