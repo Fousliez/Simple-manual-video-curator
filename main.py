@@ -1839,6 +1839,10 @@ class VidCurator(QMainWindow):
         dialog.setStyleSheet("""
             QDialog { background: #141b29; color: #e7ecf5; }
             QLabel, QCheckBox { color: #e7ecf5; }
+            QCheckBox { spacing:10px; padding:4px 0; }
+            QCheckBox::indicator { width:20px; height:20px; border:2px solid #aab6c8; border-radius:4px; background:#0b0f16; }
+            QCheckBox::indicator:checked { background:#60a5fa; border:2px solid #dbeafe; }
+            QCheckBox::indicator:unchecked:hover { border-color:#ffffff; }
             QComboBox, QPushButton { background: #263348; color: #ffffff; border: 1px solid #53627a; border-radius: 6px; padding: 7px 12px; }
             QComboBox QAbstractItemView { background: #263348; color: #ffffff; selection-background-color: #16438b; selection-color: #ffffff; }
             QPushButton:hover { background: #394b65; }
