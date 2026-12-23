@@ -44,7 +44,7 @@ BUCKET_COLORS = (
     "#f472b6", "#34d399", "#fb923c", "#94a3b8",
 )
 
-HINT = "A/D předchozí/další · Q/E ±5 s · Mezerník přehrát · 1–9/W/S kategorie · N poznámka · Ctrl+Z zpět · F dokončit · Ctrl+↑/↓ hlasitost · ? klávesy"
+HINT = "A/D předchozí/další · ←/→ nebo Q/E posun · Mezerník přehrát · 1–9/W/S kategorie · N poznámka · Ctrl+Z zpět · F dokončit · Ctrl+↑/↓ hlasitost · ? klávesy"
 PHOTO_HINT = "A/D předchozí/další · 1–9/W/S kategorie · N poznámka · Ctrl+Z zpět · F dokončit · ? klávesy"
 
 STYLE = """
@@ -322,7 +322,7 @@ class VidCurator(QMainWindow):
         self.time_label = QLabel("00:00 / 00:00")
         self.prev_btn = QPushButton("Předchozí")
         self.back_btn = QPushButton("-5s")
-        self.play_btn = QPushButton("Přehrát")
+        self.play_btn = QPushButton("▶")
         self.fwd_btn = QPushButton("+5s")
         self.next_btn = QPushButton("Další")
         self.volume_label = QLabel("Hlasitost")
@@ -492,9 +492,22 @@ class VidCurator(QMainWindow):
         transport = QHBoxLayout(transport_card)
         transport.setContentsMargins(14, 8, 14, 8)
         transport.setSpacing(8)
-        for b in (self.prev_btn, self.back_btn, self.play_btn, self.fwd_btn, self.next_btn):
+        for b in (self.play_btn, self.prev_btn, self.next_btn):
             transport.addWidget(b)
         transport.addStretch(1)
+        self.seek_seconds = self.settings.value("seekSeconds", 5, type=int)
+        if self.seek_seconds not in (5, 10, 30, 60):
+            self.seek_seconds = 5
+        self.seek_buttons = {}
+        for seconds, label in ((5, "5s"), (10, "10s"), (30, "30s"), (60, "1m")):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setFocusPolicy(Qt.NoFocus)
+            btn.setToolTip(f"Krok posunu šipkami: {seconds} s")
+            btn.clicked.connect(lambda checked=False, s=seconds: self._set_seek_seconds(s))
+            self.seek_buttons[seconds] = btn
+            transport.addWidget(btn)
+        self._set_seek_seconds(self.seek_seconds)
         transport.addWidget(self.volume_label)
         transport.addWidget(self.volume)
         transport.addWidget(self.mute_btn)
@@ -592,8 +605,10 @@ class VidCurator(QMainWindow):
         for key, fn in (
             ("W", lambda: self.mark(0)),
             ("S", lambda: self.mark(1)),
-            ("Q", lambda: self.seek(-5000)),
-            ("E", lambda: self.seek(5000)),
+            ("Q", lambda: self.seek(-self.seek_seconds * 1000)),
+            ("Left", lambda: self.seek(-self.seek_seconds * 1000)),
+            ("E", lambda: self.seek(self.seek_seconds * 1000)),
+            ("Right", lambda: self.seek(self.seek_seconds * 1000)),
             ("A", lambda: self.step(-1)),
             ("D", lambda: self.step(1)),
             ("Space", self.toggle_play),
@@ -1102,6 +1117,14 @@ class VidCurator(QMainWindow):
             self.index = target
             self.load()
 
+    def _set_seek_seconds(self, seconds):
+        self.seek_seconds = seconds
+        for value, btn in self.seek_buttons.items():
+            btn.setChecked(value == seconds)
+            btn.setStyleSheet("background: #16438b; color: white;" if value == seconds else "")
+        self.settings.setValue("seekSeconds", seconds)
+        self.settings.sync()
+
     def seek(self, delta):
         duration = self.player.duration()
         if duration <= 0:
@@ -1141,7 +1164,7 @@ class VidCurator(QMainWindow):
         self._update_details()
 
     def _on_state(self, playback):
-        self.play_btn.setText("Pozastavit" if playback == QMediaPlayer.PlayingState else "Přehrát")
+        self.play_btn.setText("⏸" if playback == QMediaPlayer.PlayingState else "▶")
 
     def _on_error(self, error, message):
         if not self.files or self._is_photo():
