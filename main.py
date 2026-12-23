@@ -674,7 +674,9 @@ class VidCurator(QMainWindow):
         self._update_counts()
 
     def open_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "Vyber složku")
+        recent = self.settings.value("recentFolders", [], type=list)
+        start = next((str(p) for p in ([self.folder] + recent) if p and Path(p).is_dir()), str(Path.home()))
+        folder = QFileDialog.getExistingDirectory(self, "Vyber složku", start)
         if not folder:
             return
         self.open_path(Path(folder))
