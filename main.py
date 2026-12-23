@@ -1824,7 +1824,7 @@ class VidCurator(QMainWindow):
     def edit_buckets(self):
         dlg = QDialog(self)
         dlg.setWindowTitle("Kategorie")
-        dlg.resize(460, 320)
+        dlg.resize(650, 380)
         table = QTableWidget(0, 2, dlg)
         table.setHorizontalHeaderLabels(["Název", "Složka"])
         table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -1870,6 +1870,26 @@ class VidCurator(QMainWindow):
         row_layout.addWidget(del_btn)
         row_layout.addStretch(1)
         layout.addLayout(row_layout)
+        layout.addWidget(QLabel("Rychlé přidání"))
+        quick = QHBoxLayout()
+        def add_preset(name):
+            if table.rowCount() >= 9:
+                QMessageBox.information(dlg, "Kategorie", "Nejvýše 9 kategorií.")
+                return
+            for row in range(table.rowCount()):
+                if table.item(row, 1).text().casefold() == name.casefold():
+                    table.selectRow(row)
+                    return
+            row = table.rowCount()
+            table.insertRow(row)
+            table.setItem(row, 0, QTableWidgetItem(name))
+            table.setItem(row, 1, QTableWidgetItem(name))
+            table.selectRow(row)
+        for name in ("Třídit", "Handjob", "Ruined", "Neruined", "Jiné"):
+            preset = QPushButton("+ " + name)
+            preset.clicked.connect(lambda _, n=name: add_preset(n))
+            quick.addWidget(preset)
+        layout.addLayout(quick)
         layout.addWidget(buttons)
         if dlg.exec() != QDialog.Accepted:
             return
