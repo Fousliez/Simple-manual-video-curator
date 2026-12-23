@@ -680,7 +680,7 @@ class VidCurator(QMainWindow):
         if obj is self.video and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
             self.toggle_play()
             return True
-        if obj in (self.note_edit, self.note_edit.viewport()):
+        if hasattr(self, "note_edit") and obj in (self.note_edit, self.note_edit.viewport()):
             if event.type() == QEvent.FocusOut:
                 self._flush_note()
             elif event.type() == QEvent.KeyPress:
