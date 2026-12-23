@@ -1999,6 +1999,9 @@ def main():
         widget.setAcceptDrops(True)
     app.installEventFilter(window)
     window.show()
+    recent = window.settings.value("recentFolders", [], type=list)
+    if recent and Path(recent[0]).is_dir():
+        QTimer.singleShot(0, lambda: window.open_path(Path(recent[0])))
     sys.exit(app.exec())
 
 
