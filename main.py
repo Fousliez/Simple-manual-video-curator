@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSlider,
+    QStyle,
+    QStyleOptionSlider,
     QSplitter,
     QStackedWidget,
     QTableWidget,
@@ -722,6 +724,19 @@ class VidCurator(QMainWindow):
                 else:
                     event.acceptProposedAction()
                 return True
+        if obj is getattr(self, "slider", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            if self.slider.isEnabled():
+                option = QStyleOptionSlider()
+                self.slider.initStyleOption(option)
+                groove = self.slider.style().subControlRect(QStyle.CC_Slider, option, QStyle.SC_SliderGroove, self.slider)
+                handle = self.slider.style().subControlRect(QStyle.CC_Slider, option, QStyle.SC_SliderHandle, self.slider)
+                if not handle.contains(event.position().toPoint()):
+                    span = max(1, groove.width() - handle.width())
+                    offset = round(event.position().x() - groove.x() - handle.width() / 2)
+                    value = QStyle.sliderValueFromPosition(self.slider.minimum(), self.slider.maximum(), max(0, min(span, offset)), span, option.upsideDown)
+                    self.slider.setValue(value)
+                    self.player.setPosition(value)
+                    return True
         if obj is self.video and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
             self.toggle_play()
             return True
