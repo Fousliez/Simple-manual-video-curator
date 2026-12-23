@@ -295,7 +295,7 @@ class VidCurator(QMainWindow):
         self.audio.setVolume(0.8)
         self.settings = QSettings("VidCurator", "VidCurator-Custom")
         self.wheel_delta = 0
-        self.player.setPlaybackRate(self.settings.value("playbackRate", 1.0, type=float))
+        self.player.setPlaybackRate(1.0)
         self.audio.setMuted(self.settings.value("muted", False, type=bool))
         self.video = QVideoWidget()
         self.video.installEventFilter(self)
@@ -632,6 +632,7 @@ class VidCurator(QMainWindow):
         self.player.positionChanged.connect(self._on_position)
         self.player.durationChanged.connect(self._on_duration)
         self.player.metaDataChanged.connect(self._update_details)
+        self.player.metaDataChanged.connect(self.apply_playback_rate)
         self.player.playbackStateChanged.connect(self._on_state)
         self.player.errorOccurred.connect(self._on_error)
 
@@ -1146,7 +1147,9 @@ class VidCurator(QMainWindow):
         self.file_label.setToolTip(str(path))
         if is_video:
             self.stage.setCurrentWidget(self.video)
+            self.player.setPlaybackRate(1.0)
             self.player.setSource(QUrl.fromLocalFile(str(path)))
+            self.apply_playback_rate()
             self.player.setPosition(0)
             if autoplay:
                 self.player.play()
@@ -1520,6 +1523,26 @@ class VidCurator(QMainWindow):
                 return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.resolve())))
 
+    def available_playback_rates(self):
+        fps = 0.0
+        if self.files and not self._is_photo():
+            try:
+                fps = float(self.player.metaData().value(QMediaMetaData.Key.VideoFrameRate) or 0)
+            except (TypeError, ValueError):
+                pass
+        rates = [1.0, 1.5, 2.0, 4.0]
+        if fps >= 59.9:
+            rates.insert(0, 0.5)
+        if fps >= 119.8:
+            rates.insert(0, 0.25)
+        return rates
+
+    def apply_playback_rate(self):
+        preferred = self.settings.value("playbackRate", 1.0, type=float)
+        rates = self.available_playback_rates()
+        actual = preferred if preferred in rates else min(rates)
+        self.player.setPlaybackRate(actual)
+
     def show_settings(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Nastavení")
@@ -1534,10 +1557,11 @@ class VidCurator(QMainWindow):
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Rychlost přehrávání"))
         speed = QComboBox()
-        for rate in (0.5, 1.0, 1.5, 2.0, 4.0):
+        for rate in self.available_playback_rates():
             speed.addItem(f"{rate:g}×", rate)
         speed.setCurrentIndex(max(0, speed.findData(self.player.playbackRate())))
         layout.addWidget(speed)
+        layout.addWidget(QLabel("0,5× od 60 FPS; 0,25× od 120 FPS.\nU pomalejších videí se rychlost automaticky upraví.".replace("\\n", "\n")))
         thumbs = QCheckBox("Zobrazovat klikací miniatury pod časovou osou (po 10 %)")
         thumbs.setChecked(self.settings.value("timelineThumbnails", False, type=bool))
         layout.addWidget(thumbs)
@@ -1547,8 +1571,8 @@ class VidCurator(QMainWindow):
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.Accepted:
             return
-        self.player.setPlaybackRate(speed.currentData())
         self.settings.setValue("playbackRate", speed.currentData())
+        self.apply_playback_rate()
         self.settings.setValue("timelineThumbnails", thumbs.isChecked())
         self.settings.sync()
         self.clear_thumbnails()
