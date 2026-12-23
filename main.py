@@ -255,7 +255,7 @@ class ElidedLabel(QLabel):
 class VidCurator(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("VidCurator – Ahoj Jirko!")
+        self.setWindowTitle("VidCurator")
         self.resize(1180, 800)
         self.setMinimumSize(920, 620)
 
@@ -314,8 +314,8 @@ class VidCurator(QMainWindow):
         for target in (self.note_edit, self.note_edit.viewport()):
             target.installEventFilter(self)
 
-        self.open_btn = QPushButton("Otevřít složku")
-        self.recent_btn = QPushButton("Poslední složky")
+        self.open_btn = QPushButton("Otevřít")
+        self.recent_btn = QPushButton("Poslední")
         self.recent_btn.setFocusPolicy(Qt.NoFocus)
         self.recent_menu = QMenu(self.recent_btn)
         self.recent_btn.setMenu(self.recent_menu)
@@ -353,7 +353,7 @@ class VidCurator(QMainWindow):
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Videa", "Fotky", "Obojí"])
         self.brand_mark = QLabel("VC")
-        self.brand_title = QLabel("Ahoj Jirko!")
+        self.brand_title = QLabel("VidCurator")
         self.brand_sub = QLabel("Třídění videí a fotek")
         self.eyebrow = QLabel("AKTUÁLNÍ SOUBOR")
         self.decision_note = QLabel("Ponechat → accepted/   ·   Odmítnout → declined/")
