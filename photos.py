@@ -17,7 +17,7 @@ def load(path):
     reader.setAutoTransform(True)
     image = reader.read()
     if image.isNull():
-        raise ValueError(reader.errorString() or "Unsupported image")
+        raise ValueError(reader.errorString() or "Nepodporovaný obrázek")
     return image, image.size()
 
 
@@ -26,7 +26,7 @@ def _load_raw(path):
         import rawpy
     except ImportError as e:
         raise ValueError(
-            "RAW support is not installed; run: pip install -r requirements.txt"
+            "Podpora RAW není nainstalována; spusť: pip install -r requirements.txt"
         ) from e
     try:
         with rawpy.imread(str(path)) as raw:
@@ -43,7 +43,7 @@ def _load_raw(path):
             ):
                 image = _array_image(raw.postprocess(half_size=True, use_camera_wb=True))
             if image.isNull():
-                raise ValueError("Could not decode this RAW file")
+                raise ValueError("Tento soubor RAW se nepodařilo dekódovat")
             if size.isEmpty():
                 size = image.size()
             if max(image.width(), image.height()) > MAX_PREVIEW_EDGE:
@@ -57,7 +57,7 @@ def _load_raw(path):
     except ValueError:
         raise
     except Exception as e:
-        raise ValueError(str(e) or "Could not decode this RAW file") from e
+        raise ValueError(str(e) or "Tento soubor RAW se nepodařilo dekódovat") from e
 
 
 def _thumbnail(thumb):
@@ -74,6 +74,6 @@ def _thumbnail(thumb):
 def _array_image(array):
     height, width, channels = array.shape
     if channels not in (3, 4):
-        raise ValueError(f"Unsupported channel count: {channels}")
+        raise ValueError(f"Nepodporovaný počet kanálů: {channels}")
     fmt = QImage.Format_RGBA8888 if channels == 4 else QImage.Format_RGB888
     return QImage(array.data, width, height, array.strides[0], fmt).copy()
