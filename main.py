@@ -118,8 +118,9 @@ QPlainTextEdit#noteEdit {
     background:transparent; border:none; color:#dce4f2; font-size:12px;
     selection-background-color:#6366f1;
 }
-QSplitter::handle { background:#1c283c; }
-QSplitter::handle:hover { background:#6366f1; }
+QSplitter::handle { background:transparent; border:none; }
+QSplitter::handle:hover { background:transparent; border:none; }
+QSplitter::handle:pressed { background:transparent; border:none; }
 
 QPushButton {
     background:#192232; border:1px solid #2a3650; border-radius:9px;
