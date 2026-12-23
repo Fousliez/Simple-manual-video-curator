@@ -5,8 +5,8 @@ from pathlib import Path, PurePosixPath
 SIDECAR = ".vidcurator.json"
 NOTE_SUFFIX = ".vidcurator-note.json"
 DEFAULT_BUCKETS = [
-    {"id": "accepted", "label": "Accepted", "folder": "accepted"},
-    {"id": "declined", "label": "Declined", "folder": "declined"},
+    {"id": "accepted", "label": "Ponechat", "folder": "accepted"},
+    {"id": "declined", "label": "Odmítnout", "folder": "declined"},
 ]
 
 
@@ -50,6 +50,12 @@ def load(folder):
         data["buckets"] = [
             {"id": b["id"], "label": b["label"], "folder": b["folder"]} for b in buckets
         ]
+    # Translate only legacy default labels, leaving custom names and paths intact.
+    legacy = {("accepted", "Accepted", "accepted"): "Ponechat",
+              ("declined", "Declined", "declined"): "Odmítnout"}
+    for bucket in data["buckets"]:
+        key = (bucket["id"], bucket["label"], bucket["folder"])
+        bucket["label"] = legacy.get(key, bucket["label"])
     ids = {b["id"] for b in data["buckets"]}
     raw_marks = raw.get("marks")
     data["marks"] = (
