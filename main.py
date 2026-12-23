@@ -634,6 +634,8 @@ class VidCurator(QMainWindow):
         self.fwd_btn.clicked.connect(lambda: self.seek(5000))
         self.play_btn.clicked.connect(self.toggle_play)
         self.finish_btn.clicked.connect(self.finish)
+        self.finish_btn.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.finish_btn.customContextMenuRequested.connect(self.finish_menu)
         self.buckets_btn.clicked.connect(self.edit_buckets)
         self.export_btn.clicked.connect(self.export_csv)
         self.recursive_cb.toggled.connect(self.toggle_recursive)
@@ -1521,6 +1523,31 @@ class VidCurator(QMainWindow):
         box.button(QMessageBox.Yes).setText("Přesunout soubory")
         box.button(QMessageBox.No).setText("Zrušit")
         return box.exec() == QMessageBox.Yes
+
+    def finish_menu(self, pos):
+        menu = QMenu(self)
+        action = menu.addAction("Zrušit třídění")
+        action.setEnabled(bool(self.marks))
+        if menu.exec(self.finish_btn.mapToGlobal(pos)) == action:
+            self.cancel_sorting()
+
+    def cancel_sorting(self):
+        if self.folder is None or not self.marks:
+            return
+        count = len(self.marks)
+        answer = QMessageBox.question(
+            self, "Zrušit třídění?",
+            f"Opravdu zrušit všechna označení v aktuální složce ({count})?\n"
+            "Žádné soubory nebudou přesunuty ani smazány.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self.marks.clear()
+        self.undo_stack.clear()
+        self._save_state()
+        self._update_counts()
+        self._update_badge()
 
     def finish(self):
         if not self.files or self.folder is None:
