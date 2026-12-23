@@ -723,6 +723,8 @@ class VidCurator(QMainWindow):
 
     def closeEvent(self, event):
         self._flush_note()
+        self.settings.setValue("windowGeometry", self.saveGeometry())
+        self.settings.sync()
         super().closeEvent(event)
 
     def open_path(self, folder):
@@ -1387,6 +1389,9 @@ def main():
     if translator.load("qtbase_cs", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
         app.installTranslator(translator)
     window = VidCurator()
+    geometry = window.settings.value("windowGeometry")
+    if geometry is not None:
+        window.restoreGeometry(geometry)
     window.show()
     sys.exit(app.exec())
 
