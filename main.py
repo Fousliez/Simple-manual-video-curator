@@ -1364,11 +1364,18 @@ class VidCurator(QMainWindow):
         if self._dest_dir(path, self.buckets[index]) == path.parent:
             QMessageBox.information(self, "Cílová složka", "Soubor už je v této složce.")
             return
+        was_unmarked = path not in self.marks
         self.undo_stack.append((path, self.marks.get(path), self.index))
         self.marks.pop(path, None)
         self.marks[path] = self.buckets[index]["id"]
         self._save_state()
         self._update_counts()
+        if was_unmarked and all(p in self.marks for p in self.files):
+            self._update_badge()
+            self.player.pause()
+            self.counts.setText("Zbývá <b>0</b> z " + str(len(self.files)) + " · Připraveno k dokončení")
+            QMessageBox.information(self, "Vše označeno", "Všechny položky jsou označené.\n\nKliknutím na Dokončit provedeš přesun souborů.")
+            return
         if not self.settings.value("advanceAfterMark", True, type=bool):
             self._update_badge()
             return
