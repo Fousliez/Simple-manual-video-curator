@@ -708,6 +708,13 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        if isinstance(obj, QWidget) and (obj is self or self.isAncestorOf(obj)):
+            if event.type() in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop) and self._drop_path(event) is not None:
+                if event.type() == QEvent.Drop:
+                    self.dropEvent(event)
+                else:
+                    event.acceptProposedAction()
+                return True
         if obj is self.video and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
             self.toggle_play()
             return True
@@ -1439,6 +1446,9 @@ def main():
     geometry = window.settings.value("windowGeometry")
     if geometry is not None:
         window.restoreGeometry(geometry)
+    for widget in window.findChildren(QWidget):
+        widget.setAcceptDrops(True)
+    app.installEventFilter(window)
     window.show()
     sys.exit(app.exec())
 
