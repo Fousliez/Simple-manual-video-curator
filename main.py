@@ -95,9 +95,7 @@ QComboBox QAbstractItemView {
 QFrame#headerBar, QFrame#decisionBar {
     background:#101827; border:1px solid #1e2a3f; border-radius:14px;
 }
-QFrame#transportBar {
-    background:#0f1624; border:1px solid #1c283c; border-radius:12px;
-}
+QFrame#transportBar { background:transparent; border:none; }
 QFrame#videoCard {
     background:#04070b; border:1px solid #24314a; border-radius:12px;
 }
@@ -525,7 +523,7 @@ class VidCurator(QMainWindow):
         transport_card = QFrame()
         transport_card.setObjectName("transportBar")
         transport = QHBoxLayout(transport_card)
-        transport.setContentsMargins(14, 8, 14, 8)
+        transport.setContentsMargins(0, 0, 0, 0)
         transport.setSpacing(8)
         for b in (self.play_btn, self.prev_btn, self.next_btn):
             transport.addWidget(b)
@@ -575,7 +573,7 @@ class VidCurator(QMainWindow):
         self.controls_panel = QWidget()
         self.controls_layout = QVBoxLayout(self.controls_panel)
         self.controls_layout.setContentsMargins(0, 0, 0, 0)
-        self.controls_layout.setSpacing(12)
+        self.controls_layout.setSpacing(5)
         self.controls_layout.addWidget(note_card)
         note_card.hide()
         self.controls_layout.addLayout(seek)
