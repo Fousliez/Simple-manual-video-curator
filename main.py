@@ -776,8 +776,8 @@ class VidCurator(QMainWindow):
         dialog.setWindowTitle("Přejmenovat soubor")
         dialog.setLabelText("Nový název (bez přípony):")
         dialog.setTextValue(src.stem)
-        dialog.setMinimumWidth(720)
-        dialog.resize(780, dialog.sizeHint().height())
+        dialog.setMinimumWidth(560)
+        dialog.resize(600, dialog.sizeHint().height())
         dialog.setOkButtonText("Přejmenovat")
         dialog.setCancelButtonText("Zrušit")
         ok = dialog.exec() == QDialog.Accepted
