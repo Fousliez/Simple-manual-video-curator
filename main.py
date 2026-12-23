@@ -252,7 +252,7 @@ class ElidedLabel(QLabel):
 class VidCurator(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("VidCurator")
+        self.setWindowTitle("VidCurator – Ahoj Jirko!")
         self.resize(1180, 800)
         self.setMinimumSize(920, 620)
 
@@ -338,7 +338,7 @@ class VidCurator(QMainWindow):
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Videos", "Photos", "Both"])
         self.brand_mark = QLabel("VC")
-        self.brand_title = QLabel("VidCurator")
+        self.brand_title = QLabel("Ahoj Jirko!")
         self.brand_sub = QLabel("Video & photo review")
         self.eyebrow = QLabel("NOW REVIEWING")
         self.decision_note = QLabel("Accepted \u2192 accepted/   \u00b7   Declined \u2192 declined/")
