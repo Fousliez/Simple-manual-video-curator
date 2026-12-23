@@ -1352,12 +1352,16 @@ class VidCurator(QMainWindow):
         if not self.settings.value("advanceAfterMark", True, type=bool):
             self._update_badge()
             return
-        if self.index < len(self.files) - 1:
-            self.index += 1
+        next_index = next((i for i in range(self.index + 1, len(self.files)) if self.files[i] not in self.marks), None)
+        if next_index is None:
+            next_index = next((i for i in range(self.index) if self.files[i] not in self.marks), None)
+        if next_index is not None:
+            self.index = next_index
             self.load()
         else:
             self._update_badge()
-            self.file_label.setText("Poslední položka označena. Stiskni F pro dokončení.")
+            self.player.pause()
+            self.counts.setText("Zbývá <b>0</b> z " + str(len(self.files)) + " · Připraveno k dokončení")
 
     def undo(self):
         if not self.undo_stack:
