@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QSizePolicy,
@@ -312,6 +313,11 @@ class VidCurator(QMainWindow):
             target.installEventFilter(self)
 
         self.open_btn = QPushButton("Otevřít složku")
+        self.recent_btn = QPushButton("Poslední složky")
+        self.recent_btn.setFocusPolicy(Qt.NoFocus)
+        self.recent_menu = QMenu(self.recent_btn)
+        self.recent_btn.setMenu(self.recent_menu)
+        self.recent_menu.aboutToShow.connect(self._refresh_recent_menu)
         self.folder_label = ElidedLabel("Není vybrána složka")
         self.counts = QLabel("")
         self.counter = QLabel("0 / 0")
@@ -431,6 +437,7 @@ class VidCurator(QMainWindow):
         divider.setFixedSize(1, 30)
         top.addWidget(divider)
         top.addWidget(self.open_btn)
+        top.addWidget(self.recent_btn)
         top.addWidget(self.recursive_cb)
         top.addWidget(self.folder_label, 1)
         top.addWidget(self.counts)
@@ -760,12 +767,30 @@ class VidCurator(QMainWindow):
                 )
 
     def closeEvent(self, event):
+        self._remember_position()
         self._flush_note()
         self.settings.setValue("windowGeometry", self.saveGeometry())
         self.settings.sync()
         super().closeEvent(event)
 
+    def _remember_position(self):
+        if self.folder and self.files:
+            self.settings.setValue("resume/" + str(self.folder), str(self.files[self.index]))
+            self.settings.setValue("position/" + str(self.folder), self.player.position())
+            self.settings.sync()
+
+    def _refresh_recent_menu(self):
+        self.recent_menu.clear()
+        paths = self.settings.value("recentFolders", [], type=list)
+        for path in paths[:3]:
+            action = self.recent_menu.addAction(Path(path).name or path)
+            action.setToolTip(path)
+            action.triggered.connect(lambda checked=False, p=path: self.open_path(Path(p)))
+        if not paths:
+            self.recent_menu.addAction("Žádné poslední složky").setEnabled(False)
+
     def open_path(self, folder, dropped_video=None):
+        self._remember_position()
         self._flush_note()
         folder = Path(folder)
         data = state.load(folder)
@@ -825,7 +850,13 @@ class VidCurator(QMainWindow):
         self.export_btn.setEnabled(True)
         self._apply_mode()
         self._update_counts()
+        resume = self.settings.value("resume/" + str(folder), "")
+        if dropped_video is None and resume and Path(resume) in self.files:
+            self.index = self.files.index(Path(resume))
         self.load(autoplay=False)
+        recent = self.settings.value("recentFolders", [], type=list)
+        self.settings.setValue("recentFolders", ([str(folder)] + [p for p in recent if p != str(folder)])[:3])
+        self.settings.sync()
         if save_mode:
             self._save_state()
 
