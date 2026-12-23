@@ -4,7 +4,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QEventLoop, QLibraryInfo, Qt, QTimer, QTranslator, QUrl
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -44,8 +44,8 @@ BUCKET_COLORS = (
     "#f472b6", "#34d399", "#fb923c", "#94a3b8",
 )
 
-HINT = "A/D prev/next · Q/E ±5s · Space play · 1-9/W/S bucket · N note · Ctrl+Z undo · F finish · Ctrl+↑/↓ vol · ? keys"
-PHOTO_HINT = "A/D prev/next · 1-9/W/S bucket · N note · Ctrl+Z undo · F finish · ? keys"
+HINT = "A/D předchozí/další · Q/E ±5 s · Mezerník přehrát · 1–9/W/S kategorie · N poznámka · Ctrl+Z zpět · F dokončit · Ctrl+↑/↓ hlasitost · ? klávesy"
+PHOTO_HINT = "A/D předchozí/další · 1–9/W/S kategorie · N poznámka · Ctrl+Z zpět · F dokončit · ? klávesy"
 
 STYLE = """
 QWidget { font-family:"Segoe UI"; }
@@ -300,7 +300,7 @@ class VidCurator(QMainWindow):
         self.stage.addWidget(self.photo)
         self.note_edit = QPlainTextEdit()
         self.note_edit.setObjectName("noteEdit")
-        self.note_edit.setPlaceholderText("Add a note for this item…")
+        self.note_edit.setPlaceholderText("Přidat poznámku k této položce…")
         self.note_edit.setFixedHeight(64)
         self.note_edit.setTabChangesFocus(True)
         self.note_edit.setEnabled(False)
@@ -308,45 +308,45 @@ class VidCurator(QMainWindow):
         for target in (self.note_edit, self.note_edit.viewport()):
             target.installEventFilter(self)
 
-        self.open_btn = QPushButton("Open Folder")
-        self.folder_label = ElidedLabel("No folder selected")
+        self.open_btn = QPushButton("Otevřít složku")
+        self.folder_label = ElidedLabel("Není vybrána složka")
         self.counts = QLabel("")
         self.counter = QLabel("0 / 0")
         self.help_btn = QPushButton("?")
-        self.file_label = ElidedLabel("Open a folder to begin")
+        self.file_label = ElidedLabel("Začni otevřením složky")
         self.details_label = QLabel("")
         self.slider = QSlider(Qt.Horizontal)
         self.time_label = QLabel("00:00 / 00:00")
-        self.prev_btn = QPushButton("Prev")
+        self.prev_btn = QPushButton("Předchozí")
         self.back_btn = QPushButton("-5s")
-        self.play_btn = QPushButton("Play")
+        self.play_btn = QPushButton("Přehrát")
         self.fwd_btn = QPushButton("+5s")
-        self.next_btn = QPushButton("Next")
-        self.volume_label = QLabel("Vol")
+        self.next_btn = QPushButton("Další")
+        self.volume_label = QLabel("Hlasitost")
         self.volume = QSlider(Qt.Horizontal)
         self.badge = QLabel("")
         self.badge.setTextFormat(Qt.PlainText)
-        self.finish_btn = QPushButton("Finish")
-        self.edit_btn = QPushButton("Edit")
+        self.finish_btn = QPushButton("Dokončit")
+        self.edit_btn = QPushButton("Upravit")
         self.edit_btn.setCheckable(True)
         self.edit_btn.setEnabled(False)
-        self.recursive_cb = QCheckBox("Subfolders")
-        self.buckets_btn = QPushButton("Buckets")
+        self.recursive_cb = QCheckBox("Podsložky")
+        self.buckets_btn = QPushButton("Kategorie")
         self.export_btn = QPushButton("Export")
         self.hint_label = QLabel(HINT)
-        self.mode_label = QLabel("REVIEW")
+        self.mode_label = QLabel("REŽIM")
         self.mode_combo = QComboBox()
-        self.mode_combo.addItems(["Videos", "Photos", "Both"])
+        self.mode_combo.addItems(["Videa", "Fotky", "Obojí"])
         self.brand_mark = QLabel("VC")
         self.brand_title = QLabel("Ahoj Jirko!")
-        self.brand_sub = QLabel("Video & photo review")
-        self.eyebrow = QLabel("NOW REVIEWING")
-        self.decision_note = QLabel("Accepted \u2192 accepted/   \u00b7   Declined \u2192 declined/")
+        self.brand_sub = QLabel("Třídění videí a fotek")
+        self.eyebrow = QLabel("AKTUÁLNÍ SOUBOR")
+        self.decision_note = QLabel("Ponechat → accepted/   ·   Odmítnout → declined/")
         self.decision_note.setTextFormat(Qt.PlainText)
-        self.footer_note = QLabel("LOCAL ONLY")
+        self.footer_note = QLabel("POUZE MÍSTNĚ")
         self.warning_bar = QFrame()
-        self.warning_title = QLabel("NO FOLDER SELECTED")
-        self.warning_text = QLabel("Choose or drop a folder to start reviewing videos and photos.")
+        self.warning_title = QLabel("NENÍ VYBRÁNA SLOŽKA")
+        self.warning_text = QLabel("Vyber nebo sem přetáhni složku s videi či fotkami.")
 
         for b in (
             self.open_btn, self.help_btn, self.prev_btn, self.back_btn, self.play_btn,
@@ -384,27 +384,27 @@ class VidCurator(QMainWindow):
         self.volume.setRange(0, 100)
         self.volume.setValue(80)
         self.volume.setFixedWidth(110)
-        self.volume.setToolTip("Volume (Ctrl+Up / Ctrl+Down)")
+        self.volume.setToolTip("Hlasitost (Ctrl+↑ / Ctrl+↓)")
         self.volume.valueChanged.connect(lambda v: self.audio.setVolume(v / 100))
 
-        self.open_btn.setToolTip("Choose a folder of videos or photos (or drop one here)")
-        self.help_btn.setToolTip("Keyboard shortcuts (?)")
-        self.prev_btn.setToolTip("Previous item (A)")
-        self.back_btn.setToolTip("Back 5 seconds (Q)")
-        self.play_btn.setToolTip("Play / pause (Space)")
-        self.fwd_btn.setToolTip("Forward 5 seconds (E)")
-        self.next_btn.setToolTip("Next item (D)")
-        self.recursive_cb.setToolTip("Also scan subfolders")
-        self.mode_combo.setToolTip("Choose videos, photos, or both")
-        self.edit_btn.setToolTip("Toggle the vertical edit layout")
-        self.buckets_btn.setToolTip("Edit bucket names and folders")
-        self.export_btn.setToolTip("Export decisions as CSV")
+        self.open_btn.setToolTip("Vyber složku s videi či fotkami (nebo ji sem přetáhni)")
+        self.help_btn.setToolTip("Klávesové zkratky (?)")
+        self.prev_btn.setToolTip("Předchozí položka (A)")
+        self.back_btn.setToolTip("Zpět o 5 sekund (Q)")
+        self.play_btn.setToolTip("Přehrát / pozastavit (mezerník)")
+        self.fwd_btn.setToolTip("Vpřed o 5 sekund (E)")
+        self.next_btn.setToolTip("Další položka (D)")
+        self.recursive_cb.setToolTip("Zahrnout také podsložky")
+        self.mode_combo.setToolTip("Vyber videa, fotky nebo obojí")
+        self.edit_btn.setToolTip("Přepnout rozložení pro úpravy")
+        self.buckets_btn.setToolTip("Upravit názvy kategorií a cílové složky")
+        self.export_btn.setToolTip("Export třídění do CSV")
         self.buckets_btn.setEnabled(False)
         self.recursive_cb.setEnabled(False)
         self.export_btn.setEnabled(False)
         self.mode_label.setVisible(False)
         self.mode_combo.setVisible(False)
-        self.finish_btn.setToolTip("Move marked files now (F)")
+        self.finish_btn.setToolTip("Přesunout označené soubory (F)")
         self.finish_btn.setEnabled(False)
 
         brand_text = QVBoxLayout()
@@ -464,7 +464,7 @@ class VidCurator(QMainWindow):
         note_layout = QHBoxLayout(note_card)
         note_layout.setContentsMargins(12, 6, 12, 6)
         note_layout.setSpacing(10)
-        note_label = QLabel("NOTE")
+        note_label = QLabel("POZNÁMKA")
         note_label.setObjectName("noteLabel")
         note_label.setAlignment(Qt.AlignTop)
         note_layout.addWidget(note_label)
@@ -599,7 +599,7 @@ class VidCurator(QMainWindow):
         self._update_counts()
 
     def open_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "Select folder")
+        folder = QFileDialog.getExistingDirectory(self, "Vyber složku")
         if not folder:
             return
         self.open_path(Path(folder))
@@ -696,7 +696,7 @@ class VidCurator(QMainWindow):
             if not self._note_warned:
                 self._note_warned = True
                 QMessageBox.warning(
-                    self, "Could not save note", f"Note stays in memory for this session.\n{e}"
+                    self, "Poznámku se nepodařilo uložit", f"Poznámka zůstane v paměti pouze do ukončení programu.\n{e}"
                 )
 
     def closeEvent(self, event):
@@ -714,11 +714,11 @@ class VidCurator(QMainWindow):
                 [b["folder"] for b in data["buckets"]] + data["ignored"],
             )
         except OSError as e:
-            QMessageBox.critical(self, "Folder error", f"Could not read the folder:\n{e}")
+            QMessageBox.critical(self, "Chyba složky", f"Složku se nepodařilo načíst:\n{e}")
             return
         if not videos and not photos:
             QMessageBox.information(
-                self, "No media", "No videos or photos found in this folder."
+                self, "Žádná média", "V této složce nejsou žádná videa ani fotky."
             )
             return
         mode = data["mode"] if self._mode_has(data["mode"], videos, photos) else None
@@ -766,8 +766,8 @@ class VidCurator(QMainWindow):
             self._save_state()
 
     def _status_text(self):
-        noun = {"videos": "videos", "photos": "photos", "both": "files"}[self.mode]
-        return f"{self.folder.name} ({len(self.files)} {noun})"
+        noun = {"videos": "videa", "photos": "fotky", "both": "soubory"}[self.mode]
+        return f"{self.folder.name} ({noun}: {len(self.files)})"
 
     def _mode_has(self, mode, videos, photos):
         return bool(
@@ -795,16 +795,16 @@ class VidCurator(QMainWindow):
 
     def _prompt_mode(self, videos, photos):
         box = QMessageBox(self)
-        box.setWindowTitle("Mixed folder")
+        box.setWindowTitle("Smíšený obsah složky")
         box.setIcon(QMessageBox.Question)
         box.setText(
-            f"This folder has {videos} videos and {photos} photos.\n"
-            "What do you want to review?"
+            f"Tato složka obsahuje videa ({videos}) a fotky ({photos}).\n"
+            "Co chceš třídit?"
         )
         choices = {
-            box.addButton(f"Videos ({videos})", QMessageBox.AcceptRole): "videos",
-            box.addButton(f"Photos ({photos})", QMessageBox.AcceptRole): "photos",
-            box.addButton(f"Both ({videos + photos})", QMessageBox.AcceptRole): "both",
+            box.addButton(f"Videa ({videos})", QMessageBox.AcceptRole): "videos",
+            box.addButton(f"Fotky ({photos})", QMessageBox.AcceptRole): "photos",
+            box.addButton(f"Obojí ({videos + photos})", QMessageBox.AcceptRole): "both",
         }
         box.addButton(QMessageBox.Cancel)
         box.exec()
@@ -815,8 +815,8 @@ class VidCurator(QMainWindow):
         if mode == self.mode or self.folder is None:
             return
         if not self._mode_has(mode, self._videos, self._photos):
-            noun = {"videos": "videos", "photos": "photos"}.get(mode, "media")
-            QMessageBox.information(self, "No media", f"No {noun} in this folder.")
+            noun = {"videos": "videa", "photos": "fotky"}.get(mode, "média")
+            QMessageBox.information(self, "Žádná média", f"V této složce chybí vybraný typ souborů: {noun}.")
             self._sync_mode_combo()
             return
         self.mode = mode
@@ -826,7 +826,7 @@ class VidCurator(QMainWindow):
         try:
             self._rescan()
         except OSError as e:
-            QMessageBox.critical(self, "Folder error", f"Could not read the folder:\n{e}")
+            QMessageBox.critical(self, "Chyba složky", f"Složku se nepodařilo načíst:\n{e}")
 
     def _exclude_dirs(self):
         return sorted({b["folder"] for b in self.buckets} | set(self.ignored))
@@ -853,8 +853,8 @@ class VidCurator(QMainWindow):
             if not self._state_warned:
                 self._state_warned = True
                 QMessageBox.warning(
-                    self, "Could not save decisions",
-                    f"Marks stay in memory for this session.\n{e}",
+                    self, "Třídění se nepodařilo uložit",
+                    f"Označení zůstanou v paměti pouze do ukončení programu.\n{e}",
                 )
 
     def _rescan(self):
@@ -881,7 +881,7 @@ class VidCurator(QMainWindow):
         try:
             self._rescan()
         except OSError as e:
-            QMessageBox.critical(self, "Folder error", f"Could not read the folder:\n{e}")
+            QMessageBox.critical(self, "Chyba složky", f"Složku se nepodařilo načíst:\n{e}")
 
     def load(self, autoplay=True):
         self._flush_note()
@@ -898,7 +898,7 @@ class VidCurator(QMainWindow):
             self.note_edit.setEnabled(False)
             self.counter.setText("0 / 0")
             self.file_label.setText(
-                "Nothing to review here. Open another folder or switch mode."
+                "Není co třídit. Otevři jinou složku nebo změň režim."
                 if self.folder else ""
             )
             self.details_label.setText("")
@@ -943,7 +943,7 @@ class VidCurator(QMainWindow):
             self._show_photo(path)
             self.slider.setValue(0)
             self.slider.setEnabled(False)
-            self.time_label.setText("Photo")
+            self.time_label.setText("Fotka")
             self._set_video_controls(False)
         self._update_badge()
         self._update_details()
@@ -962,7 +962,7 @@ class VidCurator(QMainWindow):
             self._photo_image = None
             self._photo_size = None
             self.photo.setPixmap(QPixmap())
-            self.photo.setText(f"Cannot open {path.name}\n{e}")
+            self.photo.setText(f"Nelze otevřít {path.name}\n{e}")
             return
         self._photo_image = image
         self._photo_size = size
@@ -1020,7 +1020,7 @@ class VidCurator(QMainWindow):
             if bid in counts:
                 counts[bid] += 1
         remaining = len(self.files) - sum(counts.values())
-        parts = [f"Remaining <b>{remaining}</b>"]
+        parts = [f"Zbývá <b>{remaining}</b>"]
         for i, bucket in enumerate(self.buckets):
             color = BUCKET_COLORS[i % len(BUCKET_COLORS)]
             label = html.escape(bucket["label"])
@@ -1044,7 +1044,7 @@ class VidCurator(QMainWindow):
             self.load()
         else:
             self._update_badge()
-            self.file_label.setText("Last item marked. Press F to finish.")
+            self.file_label.setText("Poslední položka označena. Stiskni F pro dokončení.")
 
     def undo(self):
         if not self.undo_stack:
@@ -1106,16 +1106,16 @@ class VidCurator(QMainWindow):
         self._update_details()
 
     def _on_state(self, playback):
-        self.play_btn.setText("Pause" if playback == QMediaPlayer.PlayingState else "Play")
+        self.play_btn.setText("Pozastavit" if playback == QMediaPlayer.PlayingState else "Přehrát")
 
     def _on_error(self, error, message):
         if not self.files or self._is_photo():
             return
-        self.file_label.setText(f"Cannot play {self.files[self.index].name}: {message}")
+        self.file_label.setText(f"Nelze přehrát {self.files[self.index].name}: {message}")
 
     def show_help(self):
         QMessageBox.information(
-            self, "Keyboard shortcuts", self.hint_label.text().replace(" · ", "\n")
+            self, "Klávesové zkratky", self.hint_label.text().replace(" · ", "\n")
         )
 
     def _dest_dir(self, path, bucket):
@@ -1129,18 +1129,18 @@ class VidCurator(QMainWindow):
 
     def _confirm_finish(self, plans, unmarked):
         box = QMessageBox(self)
-        box.setWindowTitle("Finish")
+        box.setWindowTitle("Dokončit")
         box.setIcon(QMessageBox.Question)
         box.setText(
-            f"Move {len(plans)} files into their bucket folders?\n"
-            f"{unmarked} unmarked stay in place."
+            f"Přesunout označené soubory ({len(plans)}) do cílových složek?\n"
+            f"Neoznačené soubory ({unmarked}) zůstanou na místě."
         )
         lines = [
             f"{src.relative_to(self.folder)}  →  {target.relative_to(self.folder)}"
             for src, target in plans[:200]
         ]
         if len(plans) > 200:
-            lines.append(f"... and {len(plans) - 200} more")
+            lines.append(f"… a dalších {len(plans) - 200}")
         box.setDetailedText("\n".join(lines))
         box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
         box.setDefaultButton(QMessageBox.No)
@@ -1157,7 +1157,7 @@ class VidCurator(QMainWindow):
             if (bid := self.marks.get(p)) in by_id
         ]
         if not jobs:
-            QMessageBox.information(self, "Nothing marked", "Mark at least one item first.")
+            QMessageBox.information(self, "Nic není označeno", "Nejprve označ alespoň jednu položku.")
             return
         plans = curator.plan_moves(jobs)
         if not self._confirm_finish(plans, len(self.files) - len(jobs)):
@@ -1186,21 +1186,21 @@ class VidCurator(QMainWindow):
             self._save_state()
             self._rescan()
         except OSError as e:
-            QMessageBox.critical(self, "Folder error", f"Could not finish:\n{e}")
+            QMessageBox.critical(self, "Chyba složky", f"Třídění se nepodařilo dokončit:\n{e}")
             return
 
-        summary = f"Moved {len(moved)} files."
+        summary = f"Počet přesunutých souborů: {len(moved)}."
         if errors:
-            summary += "\n\nLocked or failed (marks kept — press F again):\n" + "\n".join(
+            summary += "\n\nNepřesunuté soubory (označení zachováno – stiskni znovu F):\n" + "\n".join(
                 f"{Path(p).name}: {msg}" for p, _, msg in errors[:10]
             )
             if len(errors) > 10:
-                summary += f"\n... and {len(errors) - 10} more"
+                summary += f"\n… a dalších {len(errors) - 10}"
         if note_errors:
-            summary += "\n\nNote sidecars that could not be moved:\n" + "\n".join(
+            summary += "\n\nSoubory s poznámkami, které se nepodařilo přesunout:\n" + "\n".join(
                 f"{Path(p).name}: {msg}" for p, msg in note_errors[:10]
             )
-        QMessageBox.information(self, "Finished", summary)
+        QMessageBox.information(self, "Dokončeno", summary)
 
     def _build_bucket_buttons(self):
         while self.decision_actions.count():
@@ -1227,16 +1227,16 @@ class VidCurator(QMainWindow):
 
     def _parse_buckets(self, rows):
         if len(rows) > 9:
-            raise ValueError("At most 9 buckets (keys 1-9).")
+            raise ValueError("Nejvýše 9 kategorií (klávesy 1–9).")
         buckets, ids, folders = [], set(), set()
         for r, (bucket_id, label, folder) in enumerate(rows):
             label, folder = label.strip(), folder.strip()
             if not label or not folder:
-                raise ValueError("Every bucket needs a label and a folder.")
+                raise ValueError("Každá kategorie musí mít název a složku.")
             if any(c in folder for c in "/\\") or folder in (".", ".."):
-                raise ValueError(f"Folder names cannot contain slashes: {folder}")
+                raise ValueError(f"Názvy složek nesmí obsahovat lomítka: {folder}")
             if folder in folders:
-                raise ValueError(f"Folder used twice: {folder}")
+                raise ValueError(f"Složka je použita dvakrát: {folder}")
             bucket_id = (
                 bucket_id
                 or re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
@@ -1248,15 +1248,15 @@ class VidCurator(QMainWindow):
             folders.add(folder)
             buckets.append({"id": bucket_id, "label": label, "folder": folder})
         if not buckets:
-            raise ValueError("Keep at least one bucket.")
+            raise ValueError("Ponech alespoň jednu kategorii.")
         return buckets, folders
 
     def edit_buckets(self):
         dlg = QDialog(self)
-        dlg.setWindowTitle("Buckets")
+        dlg.setWindowTitle("Kategorie")
         dlg.resize(460, 320)
         table = QTableWidget(0, 2, dlg)
-        table.setHorizontalHeaderLabels(["Label", "Folder"])
+        table.setHorizontalHeaderLabels(["Název", "Složka"])
         table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         for b in self.buckets:
@@ -1267,13 +1267,13 @@ class VidCurator(QMainWindow):
             table.setItem(row, 0, label)
             table.setItem(row, 1, QTableWidgetItem(b["folder"]))
 
-        add_btn = QPushButton("Add")
-        del_btn = QPushButton("Remove")
+        add_btn = QPushButton("Přidat")
+        del_btn = QPushButton("Odebrat")
 
         def add_row():
             row = table.rowCount()
             table.insertRow(row)
-            table.setItem(row, 0, QTableWidgetItem("New"))
+            table.setItem(row, 0, QTableWidgetItem("Nová"))
             table.setItem(row, 1, QTableWidgetItem(f"bucket{row + 1}"))
 
         def del_row():
@@ -1283,7 +1283,7 @@ class VidCurator(QMainWindow):
             bucket_id = table.item(row, 0).data(Qt.UserRole)
             if bucket_id and bucket_id in self.marks.values():
                 QMessageBox.warning(
-                    dlg, "Bucket in use", "Unmark or move its clips before removing this bucket."
+                    dlg, "Kategorie se používá", "Před odebráním kategorie zruš její označení souborů nebo je přesuň."
                 )
                 return
             table.removeRow(row)
@@ -1311,7 +1311,7 @@ class VidCurator(QMainWindow):
         try:
             buckets, folders = self._parse_buckets(rows)
         except ValueError as e:
-            QMessageBox.warning(self, "Invalid bucket", str(e))
+            QMessageBox.warning(self, "Neplatná kategorie", str(e))
             return
 
         self.ignored = sorted(({b["folder"] for b in self.buckets} - folders) | set(self.ignored))
@@ -1345,7 +1345,7 @@ class VidCurator(QMainWindow):
             )
         target, _ = QFileDialog.getSaveFileName(
             self,
-            "Export decisions",
+            "Export třídění",
             str(self.folder / "vidcurator-decisions.csv"),
             "CSV (*.csv)",
         )
@@ -1354,13 +1354,16 @@ class VidCurator(QMainWindow):
         try:
             curator.export_csv(target, rows)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed", str(e))
+            QMessageBox.critical(self, "Export se nezdařil", str(e))
             return
-        QMessageBox.information(self, "Exported", f"Wrote {len(rows)} rows to {target}")
+        QMessageBox.information(self, "Exportováno", f"Počet exportovaných řádků: {len(rows)}. Soubor: {target}")
 
 
 def main():
     app = QApplication(sys.argv)
+    translator = QTranslator(app)
+    if translator.load("qtbase_cs", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
     window = VidCurator()
     window.show()
     sys.exit(app.exec())
