@@ -85,13 +85,13 @@ QLabel#details { color:#7e8ba3; font-size:11px; }
 QCheckBox { color:#c7d0e0; font-size:11px; }
 QComboBox {
     background:#192232; border:1px solid #2a3650; border-radius:9px;
-    padding:5px 10px; color:#dce4f2; font-size:11px; font-weight:600;
+    padding:7px 12px; color:#dce4f2; font-size:13px; font-weight:600;
 }
 QComboBox::drop-down { border:0; width:18px; }
 QComboBox QAbstractItemView {
     background:#192232; color:#f1f5f9; border:1px solid #53627a;
     selection-background-color:#16438b; selection-color:#ffffff;
-    outline:0; padding:4px; font-size:13px;
+    outline:0; padding:0; margin:0; font-size:13px;
 }
 QComboBox QAbstractItemView::item { min-height:28px; padding:4px 10px; }
 QComboBox QAbstractItemView::item:hover { background:#34445c; color:#ffffff; }
@@ -365,7 +365,10 @@ class VidCurator(QMainWindow):
         self.mode_combo = QComboBox()
         self.mode_combo.setView(QListView())
         self.mode_combo.view().setMinimumWidth(150)
-        self.mode_combo.view().setSpacing(2)
+        self.mode_combo.view().setSpacing(0)
+        self.mode_combo.view().setFrameShape(QFrame.NoFrame)
+        self.mode_combo.view().setContentsMargins(0, 0, 0, 0)
+        self.mode_combo.view().window().setStyleSheet("background:#192232; border:0; padding:0; margin:0;")
         self.mode_combo.addItems(["Videa", "Fotky", "Obojí"])
         self.brand_mark = QLabel("VC")
         self.brand_title = QLabel("VidCurator")
@@ -505,7 +508,10 @@ class VidCurator(QMainWindow):
         self.sort_combo = QComboBox()
         self.sort_combo.setView(QListView())
         self.sort_combo.view().setMinimumWidth(150)
-        self.sort_combo.view().setSpacing(2)
+        self.sort_combo.view().setSpacing(0)
+        self.sort_combo.view().setFrameShape(QFrame.NoFrame)
+        self.sort_combo.view().setContentsMargins(0, 0, 0, 0)
+        self.sort_combo.view().window().setStyleSheet("background:#192232; border:0; padding:0; margin:0;")
         self.sort_combo.addItems(["Název A–Z", "Název Z–A", "Velikost ↑", "Velikost ↓", "Délka ↑", "Délka ↓"])
         self.sort_combo.setCurrentIndex(max(0, min(5, self.settings.value("sortOrder", 0, type=int))))
         self.sort_combo.currentIndexChanged.connect(self.change_sort)
