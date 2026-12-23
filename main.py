@@ -442,7 +442,7 @@ class VidCurator(QMainWindow):
         top.addWidget(self.recursive_cb)
         top.addWidget(self.folder_label, 1)
         top.addWidget(self.counts)
-        top.addWidget(self.edit_btn)
+        self.edit_btn.hide()
         top.addWidget(self.buckets_btn)
         top.addWidget(self.export_btn)
         top.addWidget(self.help_btn)
