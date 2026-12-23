@@ -47,7 +47,7 @@ BUCKET_COLORS = (
     "#f472b6", "#34d399", "#fb923c", "#94a3b8",
 )
 
-HINT = "A/D předchozí/další · ←/→ nebo Q/E posun · Mezerník přehrát · 1–9/W/S kategorie · N poznámka · Ctrl+Z zpět · F dokončit · Ctrl+↑/↓ hlasitost · ? klávesy"
+HINT = "A/D předchozí/další · ←/→ nebo Q/E posun · Mezerník přehrát · 1–9/W/S kategorie · Ctrl+Z zpět · F dokončit · Ctrl+↑/↓ hlasitost · ? klávesy"
 PHOTO_HINT = "A/D předchozí/další · 1–9/W/S kategorie · N poznámka · Ctrl+Z zpět · F dokončit · ? klávesy"
 
 STYLE = """
@@ -309,6 +309,7 @@ class VidCurator(QMainWindow):
         self.note_edit.setPlaceholderText("Přidat poznámku k této položce…")
         self.note_edit.setFixedHeight(64)
         self.note_edit.setTabChangesFocus(True)
+        self.note_edit.setFocusPolicy(Qt.NoFocus)
         self.note_edit.setEnabled(False)
         self.note_edit.textChanged.connect(self._note_changed)
         for target in (self.note_edit, self.note_edit.viewport()):
@@ -546,6 +547,7 @@ class VidCurator(QMainWindow):
         self.controls_layout.setContentsMargins(0, 0, 0, 0)
         self.controls_layout.setSpacing(12)
         self.controls_layout.addWidget(note_card)
+        note_card.hide()
         self.controls_layout.addLayout(seek)
         self.controls_layout.addWidget(transport_card)
         self.controls_layout.addWidget(decision_card)
@@ -623,7 +625,6 @@ class VidCurator(QMainWindow):
             ("Ctrl+Up", lambda: self.volume.setValue(min(100, self.volume.value() + 5))),
             ("Ctrl+Down", lambda: self.volume.setValue(max(0, self.volume.value() - 5))),
             ("Ctrl+Z", self.undo),
-            ("N", self.focus_note),
             ("F", self.finish),
             ("?", self.show_help),
         ) + tuple((str(i), lambda i=i: self.mark(i)) for i in range(1, 10)):
@@ -718,8 +719,7 @@ class VidCurator(QMainWindow):
     def eventFilter(self, obj, event):
         if isinstance(obj, QWidget) and (obj is self or self.isAncestorOf(obj)):
             if event.type() in (QEvent.ShortcutOverride, QEvent.KeyPress) and event.key() in (Qt.Key_Left, Qt.Key_Right) and event.modifiers() == Qt.NoModifier:
-                focus = QApplication.focusWidget()
-                if QApplication.activeWindow() is self and not self.note_edit.hasFocus() and not isinstance(focus, QComboBox):
+                if QApplication.activeModalWidget() is None and QApplication.activePopupWidget() is None:
                     event.accept()
                     if event.type() == QEvent.KeyPress:
                         self.seek(self.seek_seconds * 1000 * (-1 if event.key() == Qt.Key_Left else 1))
@@ -1053,7 +1053,7 @@ class VidCurator(QMainWindow):
         self.note_edit.blockSignals(True)
         self.note_edit.setPlainText(self.notes.get(path, ""))
         self.note_edit.blockSignals(False)
-        self.note_edit.setEnabled(True)
+        self.note_edit.setEnabled(False)
         is_video = curator.kind(path) == "video"
         self.hint_label.setText(HINT if is_video else PHOTO_HINT)
         self.counter.setText(f"{self.index + 1} / {len(self.files)}")
