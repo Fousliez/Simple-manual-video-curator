@@ -772,7 +772,16 @@ class VidCurator(QMainWindow):
         if not self.files:
             return
         src = self.files[self.index]
-        name, ok = QInputDialog.getText(self, "Přejmenovat soubor", "Nový název (bez přípony):", text=src.stem)
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle("Přejmenovat soubor")
+        dialog.setLabelText("Nový název (bez přípony):")
+        dialog.setTextValue(src.stem)
+        dialog.setMinimumWidth(720)
+        dialog.resize(780, dialog.sizeHint().height())
+        dialog.setOkButtonText("Přejmenovat")
+        dialog.setCancelButtonText("Zrušit")
+        ok = dialog.exec() == QDialog.Accepted
+        name = dialog.textValue()
         if not ok or not name.strip():
             return
         name = name.strip()
