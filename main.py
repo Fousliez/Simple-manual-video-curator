@@ -456,17 +456,16 @@ class VidCurator(QMainWindow):
         gallery_btn = QPushButton("Galerie")
         gallery_btn.setFocusPolicy(Qt.NoFocus)
         gallery_btn.clicked.connect(self.show_gallery)
+        top.addWidget(self.folder_label, 1)
         top.addWidget(self.open_btn)
         top.addWidget(self.recent_btn)
         top.addWidget(self.recursive_cb)
-        top.addWidget(self.folder_label, 1)
         top.addSpacing(12)
         top.addWidget(gallery_btn)
         top.addWidget(self.undo_btn)
         top.addWidget(self.buckets_btn)
-        top.addWidget(self.counts)
         top.addSpacing(12)
-        top.addWidget(self.export_btn)
+        self.export_btn.hide()
         top.addWidget(self.settings_btn)
         top.addWidget(self.help_btn)
 
@@ -605,6 +604,7 @@ class VidCurator(QMainWindow):
         self.warning_text.hide()
         layout.addWidget(self.warning_bar, 0, Qt.AlignLeft)
         layout.addWidget(self.body_splitter, 1)
+        layout.addWidget(self.counts, 0, Qt.AlignLeft)
 
         central = BackgroundWidget(BACKGROUND)
         central.setObjectName("central")
@@ -1318,7 +1318,7 @@ class VidCurator(QMainWindow):
                 counts[bid] += 1
         remaining = len(self.files) - sum(counts.values())
         self.counts.setTextFormat(Qt.RichText)
-        self.counts.setText(f"Zbývá <b>{remaining}</b>")
+        self.counts.setText(f"Zbývá <b>{remaining}</b> z {len(self.files)}")
         for i, bucket in enumerate(self.buckets):
             item = self.decision_actions.itemAt(i)
             if item is not None and item.widget() is not None:
