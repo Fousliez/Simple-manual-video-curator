@@ -1671,20 +1671,61 @@ class VidCurator(QMainWindow):
         gallery.setResizeMode(QListView.Adjust)
         gallery.setMovement(QListView.Static)
         gallery.setIconSize(QSize(160, 90))
-        gallery.setGridSize(QSize(190, 135))
+        gallery.setGridSize(QSize(190, 155))
         gallery.setWordWrap(True)
         layout.addWidget(gallery)
         paths = list(self.files)
-        for path in paths:
-            item = QListWidgetItem(path.name)
-            item.setToolTip(str(path))
-            gallery.addItem(item)
+        bucket_info = {b["id"]: (b["label"], BUCKET_COLORS[i % len(BUCKET_COLORS)]) for i, b in enumerate(self.buckets)}
+        def refresh_item(i):
+            item = gallery.item(i)
+            path = paths[i]
+            info = bucket_info.get(self.marks.get(path))
+            item.setText((f"✓ {info[0]}\n" if info else "") + path.name)
+            item.setForeground(QColor(info[1] if info else "#e7ecf5"))
+            color = QColor(info[1]) if info else QColor(0, 0, 0, 0)
+            if info:
+                color.setAlpha(45)
+            item.setBackground(color)
+        for i, path in enumerate(paths):
+            gallery.addItem(QListWidgetItem(path.name))
+            refresh_item(i)
         gallery.setCurrentRow(self.index)
         gallery.scrollToItem(gallery.currentItem())
         gallery.itemDoubleClicked.connect(lambda _: dialog.accept())
         buttons = QDialogButtonBox(QDialogButtonBox.Open | QDialogButtonBox.Close)
         buttons.button(QDialogButtonBox.Open).setText("Otevřít video")
         buttons.button(QDialogButtonBox.Close).setText("Zavřít")
+        unmark = buttons.addButton("Zrušit označení", QDialogButtonBox.ActionRole)
+        def update_unmark():
+            i = gallery.currentRow()
+            unmark.setEnabled(i >= 0 and paths[i] in self.marks)
+        def unmark_current():
+            i = gallery.currentRow()
+            if i < 0 or paths[i] not in self.marks:
+                return
+            path = paths[i]
+            self.undo_stack.append((path, self.marks.pop(path), i))
+            self._save_state()
+            self._update_counts()
+            self._update_badge()
+            refresh_item(i)
+            update_unmark()
+        unmark.clicked.connect(unmark_current)
+        gallery.currentRowChanged.connect(lambda _: update_unmark())
+        gallery.setContextMenuPolicy(Qt.CustomContextMenu)
+        def gallery_menu(pos):
+            item = gallery.itemAt(pos)
+            if item is None:
+                return
+            gallery.setCurrentItem(item)
+            if paths[gallery.currentRow()] not in self.marks:
+                return
+            menu = QMenu(gallery)
+            action = menu.addAction("Zrušit označení")
+            if menu.exec(gallery.viewport().mapToGlobal(pos)) == action:
+                unmark_current()
+        gallery.customContextMenuRequested.connect(gallery_menu)
+        update_unmark()
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
