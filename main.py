@@ -780,6 +780,10 @@ class VidCurator(QMainWindow):
     def eventFilter(self, obj, event):
         if event.type() == QEvent.ToolTip:
             return True
+        if obj is getattr(self, "folder_label", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.MiddleButton:
+            if self.folder is not None:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder.parent.resolve())))
+            return True
         if obj is getattr(self, "video", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.MiddleButton:
             if self.files and not self._is_photo():
                 folder = self.files[self.index].parent
