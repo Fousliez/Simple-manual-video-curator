@@ -1345,17 +1345,35 @@ class VidCurator(QMainWindow):
 
     def _update_counts(self):
         counts = {b["id"]: 0 for b in self.buckets}
+        sizes = dict.fromkeys(counts, 0)
+        unknown = set()
         for path in self.files:
             bid = self.marks.get(path)
             if bid in counts:
                 counts[bid] += 1
+                try:
+                    sizes[bid] += path.stat().st_size
+                except OSError:
+                    unknown.add(bid)
         remaining = len(self.files) - sum(counts.values())
         self.counts.setTextFormat(Qt.RichText)
         self.counts.setText(f"Zbývá <b>{remaining}</b> z {len(self.files)}")
         for i, bucket in enumerate(self.buckets):
             item = self.decision_actions.itemAt(i)
             if item is not None and item.widget() is not None:
-                item.widget().setText(f"{bucket['label']} ({counts[bucket['id']]})")
+                bid = bucket["id"]
+                size = sizes[bid]
+                if size >= 10**9:
+                    label = f"{size / 10**9:.2f} GB"
+                elif size >= 10**6:
+                    label = f"{size / 10**6:.1f} MB"
+                elif size:
+                    label = f"{size / 1000:.1f} kB"
+                else:
+                    label = "0 MB"
+                if bid in unknown:
+                    label += " + ?"
+                item.widget().setText(f"{bucket['label']} ({counts[bid]} · {label})")
 
     def mark(self, index):
         if not self.files or index >= len(self.buckets):
