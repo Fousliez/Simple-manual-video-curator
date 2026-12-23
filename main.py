@@ -4,7 +4,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QEventLoop, QLibraryInfo, Qt, QTimer, QTranslator, QUrl
+from PySide6.QtCore import QEvent, QEventLoop, QLibraryInfo, QSettings, Qt, QTimer, QTranslator, QUrl
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -287,7 +287,10 @@ class VidCurator(QMainWindow):
         self.audio = QAudioOutput(self)
         self.player.setAudioOutput(self.audio)
         self.audio.setVolume(0.8)
+        self.settings = QSettings("VidCurator", "VidCurator-Custom")
+        self.audio.setMuted(self.settings.value("muted", False, type=bool))
         self.video = QVideoWidget()
+        self.video.installEventFilter(self)
         self.player.setVideoOutput(self.video)
         self.photo = QLabel()
         self.photo.setTextFormat(Qt.PlainText)
@@ -324,6 +327,10 @@ class VidCurator(QMainWindow):
         self.next_btn = QPushButton("Další")
         self.volume_label = QLabel("Hlasitost")
         self.volume = QSlider(Qt.Horizontal)
+        self.mute_btn = QPushButton()
+        self.mute_btn.setFocusPolicy(Qt.NoFocus)
+        self.mute_btn.clicked.connect(self.toggle_mute)
+        self._update_mute_button()
         self.badge = QLabel("")
         self.badge.setTextFormat(Qt.PlainText)
         self.finish_btn = QPushButton("Dokončit")
@@ -485,6 +492,7 @@ class VidCurator(QMainWindow):
         transport.addStretch(1)
         transport.addWidget(self.volume_label)
         transport.addWidget(self.volume)
+        transport.addWidget(self.mute_btn)
 
         decision_card = QFrame()
         decision_card.setObjectName("decisionBar")
@@ -657,7 +665,21 @@ class VidCurator(QMainWindow):
         left = min(left, max(1, width - self.controls_panel.minimumWidth()))
         self.body_splitter.setSizes([left, max(1, width - left)])
 
+    def _update_mute_button(self):
+        muted = self.audio.isMuted()
+        self.mute_btn.setText("🔇" if muted else "🔊")
+        self.mute_btn.setToolTip("Zapnout zvuk" if muted else "Ztlumit zvuk")
+
+    def toggle_mute(self):
+        self.audio.setMuted(not self.audio.isMuted())
+        self.settings.setValue("muted", self.audio.isMuted())
+        self.settings.sync()
+        self._update_mute_button()
+
     def eventFilter(self, obj, event):
+        if obj is self.video and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
+            self.toggle_play()
+            return True
         if obj in (self.note_edit, self.note_edit.viewport()):
             if event.type() == QEvent.FocusOut:
                 self._flush_note()
@@ -952,7 +974,7 @@ class VidCurator(QMainWindow):
         return bool(self.files) and curator.kind(self.files[self.index]) == "photo"
 
     def _set_video_controls(self, enabled):
-        for widget in (self.back_btn, self.fwd_btn, self.play_btn, self.volume):
+        for widget in (self.back_btn, self.fwd_btn, self.play_btn, self.volume, self.mute_btn):
             widget.setEnabled(enabled)
 
     def _show_photo(self, path):
