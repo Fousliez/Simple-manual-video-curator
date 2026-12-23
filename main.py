@@ -616,9 +616,7 @@ class VidCurator(QMainWindow):
             ("W", lambda: self.mark(0)),
             ("S", lambda: self.mark(1)),
             ("Q", lambda: self.seek(-self.seek_seconds * 1000)),
-            ("Left", lambda: self.seek(-self.seek_seconds * 1000)),
             ("E", lambda: self.seek(self.seek_seconds * 1000)),
-            ("Right", lambda: self.seek(self.seek_seconds * 1000)),
             ("A", lambda: self.step(-1)),
             ("D", lambda: self.step(1)),
             ("Space", self.toggle_play),
@@ -719,6 +717,13 @@ class VidCurator(QMainWindow):
 
     def eventFilter(self, obj, event):
         if isinstance(obj, QWidget) and (obj is self or self.isAncestorOf(obj)):
+            if event.type() in (QEvent.ShortcutOverride, QEvent.KeyPress) and event.key() in (Qt.Key_Left, Qt.Key_Right) and event.modifiers() == Qt.NoModifier:
+                focus = QApplication.focusWidget()
+                if QApplication.activeWindow() is self and not self.note_edit.hasFocus() and not isinstance(focus, QComboBox):
+                    event.accept()
+                    if event.type() == QEvent.KeyPress:
+                        self.seek(self.seek_seconds * 1000 * (-1 if event.key() == Qt.Key_Left else 1))
+                    return True
             if event.type() in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop) and self._drop_path(event) is not None:
                 if event.type() == QEvent.Drop:
                     self.dropEvent(event)
