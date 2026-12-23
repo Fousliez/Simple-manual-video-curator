@@ -760,6 +760,8 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.ToolTip:
+            return True
         if obj is getattr(self, "video", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.MiddleButton:
             if self.files and not self._is_photo():
                 folder = self.files[self.index].parent
