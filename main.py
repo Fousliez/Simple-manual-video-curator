@@ -1213,7 +1213,10 @@ class VidCurator(QMainWindow):
         duration = self.player.duration()
         if duration <= 0:
             return
-        self.player.setPosition(max(0, min(self.player.position() + delta, duration)))
+        target = max(0, min(self.player.position() + delta, duration))
+        if target >= duration:
+            self.player.pause()
+        self.player.setPosition(target)
 
     def toggle_play(self):
         if self._is_photo():
@@ -1221,7 +1224,7 @@ class VidCurator(QMainWindow):
         if self.player.playbackState() == QMediaPlayer.PlayingState:
             self.player.pause()
             return
-        if self.player.duration() > 0 and self.player.position() >= self.player.duration():
+        if self.player.mediaStatus() == QMediaPlayer.EndOfMedia or (self.player.duration() > 0 and self.player.position() >= self.player.duration()):
             self.player.setPosition(0)
         self.player.play()
 
