@@ -533,8 +533,8 @@ class VidCurator(QMainWindow):
 
         bottom = QHBoxLayout()
         bottom.setSpacing(12)
-        bottom.addWidget(self.hint_label, 1)
-        bottom.addWidget(self.footer_note)
+        self.hint_label.hide()
+        self.footer_note.hide()
 
         self.preview_panel = QWidget()
         self.preview_layout = QVBoxLayout(self.preview_panel)
@@ -568,7 +568,6 @@ class VidCurator(QMainWindow):
         layout.addWidget(header)
         layout.addWidget(self.warning_bar)
         layout.addWidget(self.body_splitter, 1)
-        layout.addLayout(bottom)
 
         central = BackgroundWidget(BACKGROUND)
         central.setObjectName("central")
