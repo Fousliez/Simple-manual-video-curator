@@ -483,6 +483,11 @@ class VidCurator(QMainWindow):
         stage_header.addWidget(self.autoplay_cb)
         stage_header.addWidget(self.mode_label)
         stage_header.addWidget(self.mode_combo)
+        self.sort_combo = QComboBox()
+        self.sort_combo.addItems(["Název A–Z", "Název Z–A", "Velikost ↑", "Velikost ↓", "Délka ↑", "Délka ↓"])
+        self.sort_combo.setCurrentIndex(max(0, min(5, self.settings.value("sortOrder", 0, type=int))))
+        self.sort_combo.currentIndexChanged.connect(self.change_sort)
+        stage_header.addWidget(self.sort_combo)
         stage_header.addWidget(self.badge, 0, Qt.AlignVCenter)
 
         video_card = QFrame()
@@ -739,6 +744,13 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        if obj is getattr(self, "video", None):
+            if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
+                self.video.setFullScreen(not self.video.isFullScreen())
+                return True
+            if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape and self.video.isFullScreen():
+                self.video.setFullScreen(False)
+                return True
         if obj is getattr(self, "video", None) and event.type() == QEvent.Wheel:
             self.wheel_delta += event.angleDelta().y()
             steps = int(self.wheel_delta / 120)
@@ -977,11 +989,47 @@ class VidCurator(QMainWindow):
         )
 
     def _files_for_mode(self):
-        if self.mode == "videos":
-            return list(self._videos)
-        if self.mode == "photos":
-            return list(self._photos)
-        return sorted(self._videos + self._photos)
+        paths = list(self._videos if self.mode == "videos" else self._photos if self.mode == "photos" else self._videos + self._photos)
+        order = self.sort_combo.currentIndex()
+        paths.sort(key=lambda p: (p.name.casefold(), str(p)))
+        if order == 1:
+            paths.reverse()
+        elif order in (2, 3):
+            def size(p):
+                try:
+                    return p.stat().st_size
+                except OSError:
+                    return -1
+            paths.sort(key=size, reverse=order == 3)
+        elif order in (4, 5):
+            probe = shutil.which("ffprobe")
+            if not probe:
+                QMessageBox.warning(self, "Řazení podle délky", "Je potřeba FFprobe (součást FFmpeg).")
+                return paths
+            from concurrent.futures import ThreadPoolExecutor
+            def duration(p):
+                if curator.kind(p) != "video":
+                    return -1
+                try:
+                    return float(subprocess.check_output([probe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(p)], timeout=4, stderr=subprocess.DEVNULL).strip())
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    return -1
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                with ThreadPoolExecutor(max_workers=6) as pool:
+                    durations = dict(zip(paths, pool.map(duration, paths)))
+                paths.sort(key=lambda p: (durations[p] < 0, durations[p] if order == 4 else -durations[p]))
+            finally:
+                QApplication.restoreOverrideCursor()
+        return paths
+
+    def change_sort(self, order):
+        self.settings.setValue("sortOrder", order)
+        if not self.files:
+            return
+        current = self.files[self.index]
+        self.files = self._files_for_mode()
+        self.index = self.files.index(current)
 
     def _sync_mode_combo(self):
         self.mode_combo.blockSignals(True)
