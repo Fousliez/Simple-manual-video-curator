@@ -986,11 +986,27 @@ class VidCurator(QMainWindow):
         self.load(autoplay=False)
 
     def toggle_recursive(self, checked):
+        if checked:
+            answer = QMessageBox.question(
+                self, "Zahrnout podsložky?",
+                "Chceš načíst také videa a další média ze všech podsložek?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if answer != QMessageBox.Yes:
+                self.recursive_cb.blockSignals(True)
+                self.recursive_cb.setChecked(self.recursive)
+                self.recursive_cb.blockSignals(False)
+                return
+        previous = self.recursive
         self.recursive = checked
-        self._save_state()
         try:
             self._rescan()
+            self._save_state()
         except OSError as e:
+            self.recursive = previous
+            self.recursive_cb.blockSignals(True)
+            self.recursive_cb.setChecked(previous)
+            self.recursive_cb.blockSignals(False)
             QMessageBox.critical(self, "Chyba složky", f"Složku se nepodařilo načíst:\n{e}")
 
     def _save_autoplay(self, checked):
