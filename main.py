@@ -1334,6 +1334,9 @@ class VidCurator(QMainWindow):
         self.marks[path] = self.buckets[index]["id"]
         self._save_state()
         self._update_counts()
+        if not self.settings.value("advanceAfterMark", True, type=bool):
+            self._update_badge()
+            return
         if self.index < len(self.files) - 1:
             self.index += 1
             self.load()
@@ -1750,6 +1753,9 @@ class VidCurator(QMainWindow):
         thumbs = QCheckBox("Zobrazovat klikací miniatury pod časovou osou (po 10 %)")
         thumbs.setChecked(self.settings.value("timelineThumbnails", False, type=bool))
         layout.addWidget(thumbs)
+        advance = QCheckBox("Po označení přejít na další video")
+        advance.setChecked(self.settings.value("advanceAfterMark", True, type=bool))
+        layout.addWidget(advance)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
@@ -1759,6 +1765,7 @@ class VidCurator(QMainWindow):
         self.settings.setValue("playbackRate", speed.currentData())
         self.apply_playback_rate()
         self.settings.setValue("timelineThumbnails", thumbs.isChecked())
+        self.settings.setValue("advanceAfterMark", advance.isChecked())
         self.settings.sync()
         self.clear_thumbnails()
         self.refresh_thumbnails(self.player.duration())
