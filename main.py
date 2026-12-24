@@ -2231,6 +2231,8 @@ class VidCurator(QMainWindow):
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Rychlost přehrávání"))
         speed = styled_combo()
+        speed.setMinimumHeight(36)
+        speed.view().setStyleSheet("QListView { background:#192232; border:none; outline:0; } QListView::item { min-height:32px; padding:4px 10px; color:#f1f5f9; } QListView::item:selected { background:#16438b; color:white; } QListView::item:hover { background:#34445c; }")
         for rate in self.available_playback_rates():
             speed.addItem(f"{rate:g}×", rate)
         speed.setCurrentIndex(max(0, speed.findData(self.player.playbackRate())))
@@ -2247,6 +2249,8 @@ class VidCurator(QMainWindow):
         layout.addWidget(autoplay)
         layout.addWidget(QLabel("Lišta ve fullscreenu – doba zobrazení"))
         fs_delay = styled_combo()
+        fs_delay.setMinimumHeight(36)
+        fs_delay.view().setStyleSheet("QListView { background:#192232; border:none; outline:0; } QListView::item { min-height:32px; padding:4px 10px; color:#f1f5f9; } QListView::item:selected { background:#16438b; color:white; } QListView::item:hover { background:#34445c; }")
         fs_delay.setObjectName("fullscreenHideDelay")
         for seconds in (0.2, 0.5, 1.0, 2.0, 3.0):
             fs_delay.addItem(f"{seconds:g} s".replace(".", ","), seconds)
