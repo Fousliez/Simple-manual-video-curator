@@ -9,7 +9,13 @@
 ## Výkon a galerie
 - [ ] Přednačítat další neoznačené video na pozadí během přehrávání aktuálního, bez narušení přehrávání.
 - [ ] Předem generovat časové náhledy následujících videí na pozadí, pokud jsou povolené; upřednostnit aktuální a nejbližší další video.
-- [ ] Trvalá disková cache náhledů galerie i časové osy, s kontrolou změny souboru a omezením velikosti cache.
+- [ ] Dočasná disková cache náhledů galerie i časové osy s přežitím restartu, nikoli trvalý archiv.
+  - Náhledy připravovat průběžně na pozadí při sledování aktuálního videa, přednostně pro nejbližší další neoznačená videa. Při vyšším zatížení práci pozastavit; přehrávání a odezva mají vždy přednost.
+  - Při zavření programu cache zachovat pro pokračování třídění.
+  - Po úspěšném Dokončit automaticky odstranit cache úspěšně přesunutých souborů; při částečném dokončení zachovat náhledy zbývajících souborů.
+  - Kontrolovat změny zdrojových souborů a neplatné náhledy.
+  - V Nastavení umožnit ruční vymazání celé cache a nastavení maximální velikosti.
+  - Nejprve samostatně otestovat cache galerie, plynulost přehrávání a zatížení CPU, RAM a disku; poté rozšířit na časovou osu. Přednačítání samotných videí testovat odděleně.
 - [ ] Galerie slouží primárně ke kontrole označených a neoznačených videí, nikoli jako hlavní rozhraní třídění.
 - [ ] Generování náhledů na pozadí s nízkou prioritou CPU/I/O, nejvýše jeden pracovní proces, omezený počet vláken a prodlevy mezi úlohami; přehrávání a odezva UI mají přednost.
 - [x] Filtr galerie Všechna / Označená / Neoznačená (výchozí Všechna, nejnovější označení nahoře; ověřit GUI).
