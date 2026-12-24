@@ -100,9 +100,7 @@ QComboBox QAbstractItemView::item { min-height:28px; padding:4px 10px; }
 QComboBox QAbstractItemView::item:hover { background:#34445c; color:#ffffff; }
 QComboBox QAbstractItemView::item:selected { background:#16438b; color:#ffffff; }
 
-QFrame#headerBar, QFrame#decisionBar {
-    background:#101827; border:1px solid #1e2a3f; border-radius:14px;
-}
+QFrame#headerBar, QFrame#decisionBar { background:transparent; border:none; border-radius:0px; }
 QFrame#transportBar { background:transparent; border:none; }
 QFrame#videoCard {
     background:#04070b; border:1px solid #24314a; border-radius:12px;
