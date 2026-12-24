@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QMimeData, QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
-from PySide6.QtGui import QDrag, QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QPainterPath, QDrag, QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -283,7 +283,18 @@ class BucketButton(QPushButton):
                 mime = QMimeData()
                 mime.setData("application/x-vidcurator-bucket", self.bucket_id.encode("utf-8"))
                 drag.setMimeData(mime)
-                pixmap = self.grab()
+                original = self.grab()
+                pixmap = QPixmap(original.size())
+                pixmap.setDevicePixelRatio(original.devicePixelRatio())
+                pixmap.fill(Qt.transparent)
+                painter = QPainter(pixmap)
+                painter.setRenderHint(QPainter.Antialiasing)
+                mask = QPainterPath()
+                mask.addRoundedRect(0, 0, self.width(), self.height(), 10, 10)
+                painter.fillPath(mask, Qt.white)
+                painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
+                painter.drawPixmap(0, 0, original)
+                painter.end()
                 drag.setPixmap(pixmap)
                 drag.setHotSpot(hotspot)
                 drag.setDragCursor(pixmap, Qt.MoveAction)
