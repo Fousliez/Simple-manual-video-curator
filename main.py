@@ -2232,10 +2232,12 @@ class VidCurator(QMainWindow):
         layout.addWidget(QLabel("Rychlost přehrávání"))
         speed = styled_combo()
         speed.setMinimumHeight(36)
-        speed.view().setStyleSheet("QListView { background:#192232; border:none; outline:0; } QListView::item { min-height:32px; padding:4px 10px; color:#f1f5f9; } QListView::item:selected { background:#16438b; color:white; } QListView::item:hover { background:#34445c; }")
+        speed.view().setStyleSheet("QListView { background:#192232; border:none; outline:0; } QListView::item { padding:0 10px; color:#f1f5f9; } QListView::item:selected { background:#16438b; color:white; } QListView::item:hover { background:#34445c; }")
         for rate in self.available_playback_rates():
             speed.addItem(f"{rate:g}×", rate)
         speed.setCurrentIndex(max(0, speed.findData(self.player.playbackRate())))
+        for row in range(speed.count()):
+            speed.setItemData(row, QSize(150, 34), Qt.SizeHintRole)
         layout.addWidget(speed)
         layout.addWidget(QLabel("0,5× od 60 FPS; 0,25× od 120 FPS.\nU pomalejších videí se rychlost automaticky upraví.".replace("\\n", "\n")))
         thumbs = QCheckBox("Zobrazovat klikací miniatury pod časovou osou (po 10 %)")
@@ -2250,11 +2252,13 @@ class VidCurator(QMainWindow):
         layout.addWidget(QLabel("Lišta ve fullscreenu – doba zobrazení"))
         fs_delay = styled_combo()
         fs_delay.setMinimumHeight(36)
-        fs_delay.view().setStyleSheet("QListView { background:#192232; border:none; outline:0; } QListView::item { min-height:32px; padding:4px 10px; color:#f1f5f9; } QListView::item:selected { background:#16438b; color:white; } QListView::item:hover { background:#34445c; }")
+        fs_delay.view().setStyleSheet("QListView { background:#192232; border:none; outline:0; } QListView::item { padding:0 10px; color:#f1f5f9; } QListView::item:selected { background:#16438b; color:white; } QListView::item:hover { background:#34445c; }")
         fs_delay.setObjectName("fullscreenHideDelay")
         for seconds in (0.2, 0.5, 1.0, 2.0, 3.0):
             fs_delay.addItem(f"{seconds:g} s".replace(".", ","), seconds)
         fs_delay.addItem("Vždy", -1.0)
+        for row in range(fs_delay.count()):
+            fs_delay.setItemData(row, QSize(150, 34), Qt.SizeHintRole)
         if self.settings.value("fullscreenAutoHide", True, type=bool):
             delay = self.settings.value("fullscreenHideDelay", 1.0, type=float)
             index = fs_delay.findData(delay)
