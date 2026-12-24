@@ -286,7 +286,7 @@ class BucketButton(QPushButton):
             self.drag_preview = QLabel(self.owner)
             self.drag_preview.setText(self.text())
             self.drag_preview.setAlignment(Qt.AlignCenter)
-            self.drag_preview.setStyleSheet(self.styleSheet())
+            self.drag_preview.setStyleSheet(self.styleSheet() + ' border-radius:10px;')
             self.drag_preview.resize(self.size())
             self.drag_preview.setAttribute(Qt.WA_TransparentForMouseEvents)
             effect = QGraphicsOpacityEffect(self)
@@ -646,10 +646,8 @@ class VidCurator(QMainWindow):
         self.bucket_panel.setAcceptDrops(True)
         self.bucket_scroll.viewport().setAcceptDrops(True)
         self.bucket_panel.setStyleSheet("background:transparent;")
-        self.decision_actions = QGridLayout(self.bucket_panel)
-        self.decision_actions.setContentsMargins(0, 0, 0, 0)
+        self.decision_actions = QGridLayout()
         self.decision_actions.setSpacing(6)
-        self.decision_actions.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.bucket_buttons = []
         self.bucket_scroll.setWidget(self.bucket_panel)
         self.bucket_scroll.setFixedHeight(52)
@@ -2167,34 +2165,27 @@ class VidCurator(QMainWindow):
             return
         buttons = self.bucket_buttons
         widths = [b.sizeHint().width() for b in buttons]
-        gap = self.decision_actions.spacing()
+        gap = 6
         available = max(1, self.bucket_scroll.viewport().width())
-        two = sum(widths) + gap * max(0, len(widths)-1) > available and len(buttons) > 1
         split = len(buttons)
-        if two:
+        if sum(widths) + gap * max(0, len(widths)-1) > available and len(buttons) > 1:
             split = min(range(1, len(buttons)), key=lambda n: max(sum(widths[:n])+gap*(n-1), sum(widths[n:])+gap*(len(widths)-n-1)))
-        while self.decision_actions.count():
-            item = self.decision_actions.takeAt(0)
-            line = item.layout()
-            if line is not None:
-                while line.count():
-                    line.takeAt(0)
-                line.deleteLater()
-        # Separate row containers avoid grid columns forcing equal widths.
-        for row, group in enumerate((buttons[:split], buttons[split:])):
-            if not group:
-                continue
-            line = QHBoxLayout()
-            line.setSpacing(gap)
-            for button in group:
-                line.addWidget(button)
-            line.addStretch(1)
-            self.decision_actions.addLayout(line, row, 0)
         needed = max(sum(widths[:split])+gap*max(0,split-1), sum(widths[split:])+gap*max(0,len(widths)-split-1))
         self.bucket_panel.setMinimumWidth(needed)
-        bar = self.bucket_scroll.horizontalScrollBar()
-        extra = bar.sizeHint().height() if needed > available else 0
-        self.bucket_scroll.setFixedHeight((102 if two else 48) + extra + 4)
+        extra = self.bucket_scroll.horizontalScrollBar().sizeHint().height() if needed > available else 0
+        self.bucket_scroll.setFixedHeight((102 if split < len(buttons) else 48) + extra + 4)
+        for row, group in enumerate((buttons[:split], buttons[split:])):
+            x = 0
+            for button in group:
+                if button.parentWidget() is not self.bucket_panel:
+                    button.setParent(self.bucket_panel)
+                width = button.sizeHint().width()
+                button.setGeometry(x, row * 54, width, 48)
+                if not button.isVisible() and not button.isHidden():
+                    pass
+                elif button.isHidden():
+                    button.show()
+                x += width + gap
 
     def _bucket_color(self, bucket):
         scope = str(self.folder) if self.folder is not None else 'default'
@@ -2235,7 +2226,6 @@ class VidCurator(QMainWindow):
         remaining.insert(index, source)
         self.bucket_buttons = remaining
         self._layout_bucket_buttons()
-        self.bucket_panel.layout().activate()
         self.bucket_panel.update()
 
     def _preview_bucket_move(self, source, target, x):
@@ -2255,7 +2245,7 @@ class VidCurator(QMainWindow):
         for bucket in self.buckets:
             self._bucket_color(bucket)
         self.buckets = [by_id[button.bucket_id] for button in self.bucket_buttons]
-        self._build_bucket_buttons()
+        self.decision_note.setText('  ·  '.join(f"{b['label']} → {b['folder']}/" for b in self.buckets))
         self._update_counts()
         self._update_badge()
         self._save_state()
@@ -2298,9 +2288,9 @@ class VidCurator(QMainWindow):
                 "font-size:14px; font-weight:700; padding:12px 22px; border-radius:10px;"
             )
             btn.setToolTip("")
-            btn.clicked.connect(lambda _=False, i=i: self.mark(i))
+            btn.clicked.connect(lambda _=False, bid=bucket['id']: self.mark(next(i for i, b in enumerate(self.buckets) if b['id'] == bid)))
             btn.setContextMenuPolicy(Qt.CustomContextMenu)
-            btn.customContextMenuRequested.connect(lambda _, i=i: self.open_bucket(i))
+            btn.customContextMenuRequested.connect(lambda _, bid=bucket['id']: self.open_bucket(next(i for i, b in enumerate(self.buckets) if b['id'] == bid)))
             self.bucket_buttons.append(btn)
         self._layout_bucket_buttons()
         self.decision_note.setText(
