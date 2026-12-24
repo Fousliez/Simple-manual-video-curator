@@ -20,7 +20,7 @@
 
 ## Třídění ve fullscreenu
 - [ ] Přidat automaticky skrývané ovládání přímo přes video, bez opuštění fullscreenu.
-  - Zobrazit při najetí myši ke spodnímu okraji; při odjetí mimo ovládání skrýt po nastavitelné prodlevě (výchozí 1 s, minimum 0,5 s, krok 0,5 s; volba v Nastavení). Během práce s posuvníkem nebo tlačítky neskrývat.
+  - Zobrazit při najetí myši ke spodnímu okraji; při odjetí mimo ovládání skrýt po nastavitelné prodlevě (výchozí 1 s, samostatná možnost 0,2 s a dále od 0,5 s v krocích po 0,5 s; volba v Nastavení). Během práce s posuvníkem nebo tlačítky neskrývat.
   - V Nastavení přidat trvale ukládanou volbu automatického skrývání fullscreen lišty (výchozí zapnuto); při vypnutí zůstane lišta stále viditelná.
   - Úplně průhledné okolí ovládacích prvků: žádný panel, rámeček ani ztmavovací gradient.
   - Umístit ovládání co nejníže, cca 5–10 px od spodního okraje. Dole řada kategorií, těsně nad ní tenký časový posuvník a vpravo aktuální čas / celková délka (např. 01:24 / 03:42), čitelný díky jemnému stínu.
@@ -29,3 +29,6 @@
   - Posuvník umožňuje kliknutí i tažení; synchronizovat s přehrávačem.
   - Bez tlačítek přehrát/pauza, hlasitost, předchozí/další apod. Zachovat pravé tlačítko pro pauzu/přehrávání, kolečko pro posun dle zvoleného intervalu a stávající klávesové zkratky. Dvojklik nebo Esc ukončí fullscreen.
   - Ověřit překryv nad QVideoWidget v Linuxu, průhlednost, ovládání myší, změny rozlišení, synchronizaci a návrat do normálního okna. Pokud nativní fullscreen nepodporuje spolehlivý překryv, použít vlastní fullscreen kontejner.
+
+## Nízká priorita
+- [ ] Volitelné automatické pozastavení videa při přepnutí do jiné aplikace; po návratu zůstane pozastavené do ručního spuštění.
