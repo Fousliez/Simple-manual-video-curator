@@ -6,7 +6,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
+from PySide6.QtCore import QPoint, QMimeData, QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
 from PySide6.QtGui import QDrag, QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -276,13 +276,18 @@ class BucketButton(QPushButton):
     def mouseMoveEvent(self, event):
         if self.press_pos is not None and event.buttons() & Qt.LeftButton:
             if (event.position().toPoint() - self.press_pos).manhattanLength() >= QApplication.startDragDistance():
+                hotspot = self.press_pos
                 self.press_pos = None
                 self.setDown(False)
                 drag = QDrag(self)
                 mime = QMimeData()
                 mime.setData("application/x-vidcurator-bucket", self.bucket_id.encode("utf-8"))
                 drag.setMimeData(mime)
-                drag.setPixmap(self.grab())
+                pixmap = self.grab()
+                drag.setPixmap(pixmap)
+                drag.setHotSpot(hotspot)
+                drag.setDragCursor(pixmap, Qt.MoveAction)
+                drag.setDragCursor(pixmap, Qt.IgnoreAction)
                 drag.exec(Qt.MoveAction)
                 return
         super().mouseMoveEvent(event)
@@ -1407,7 +1412,7 @@ class VidCurator(QMainWindow):
             self.badge.setText("")
             self.badge.setStyleSheet("")
             return
-        color = BUCKET_COLORS[self.buckets.index(bucket) % len(BUCKET_COLORS)]
+        color = self._bucket_color(bucket)
         self.badge.setStyleSheet(
             f"color:#ffffff; font-weight:700; font-size:11px; padding:6px 14px;"
             f"border-radius:10px; background:{color}; border:1px solid {color};"
@@ -1887,7 +1892,7 @@ class VidCurator(QMainWindow):
         # Marks retain insertion order in the saved JSON sidecar.
         order = {path: i for i, path in enumerate(self.marks)}
         paths = sorted(self.files, key=lambda path: order.get(path, -1), reverse=True)
-        bucket_info = {b["id"]: (b["label"], BUCKET_COLORS[i % len(BUCKET_COLORS)]) for i, b in enumerate(self.buckets)}
+        bucket_info = {b["id"]: (b["label"], self._bucket_color(b)) for b in self.buckets}
         def refresh_item(i):
             item = gallery.item(i)
             path = paths[i]
@@ -2164,12 +2169,23 @@ class VidCurator(QMainWindow):
         extra = bar.sizeHint().height() if needed > available else 0
         self.bucket_scroll.setFixedHeight((102 if two else 48) + extra + 4)
 
+    def _bucket_color(self, bucket):
+        scope = str(self.folder) if self.folder is not None else 'default'
+        key = 'bucketColors/' + scope + '/' + bucket['id']
+        color = self.settings.value(key, '', type=str)
+        if color not in BUCKET_COLORS:
+            color = BUCKET_COLORS[self.buckets.index(bucket) % len(BUCKET_COLORS)]
+            self.settings.setValue(key, color)
+        return color
+
     def _reorder_buckets(self, source, target):
         if source == target:
             return
         ids = [b["id"] for b in self.buckets]
         if source not in ids or target not in ids:
             return
+        for bucket in self.buckets:
+            self._bucket_color(bucket)
         a, b = ids.index(source), ids.index(target)
         self.buckets.insert(b, self.buckets.pop(a))
         self._build_bucket_buttons()
@@ -2190,7 +2206,7 @@ class VidCurator(QMainWindow):
             widget.deleteLater()
         self.bucket_buttons = []
         for i, bucket in enumerate(self.buckets):
-            color = BUCKET_COLORS[i % len(BUCKET_COLORS)]
+            color = self._bucket_color(bucket)
             key = "W" if i == 0 else "S" if i == 1 else str(i + 1)
             btn = BucketButton(self, bucket["id"], bucket["label"])
             btn.setFocusPolicy(Qt.NoFocus)
