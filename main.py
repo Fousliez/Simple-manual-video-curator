@@ -303,6 +303,7 @@ class BucketButton(QPushButton):
                 effect.setOpacity(0.0)
                 self.setGraphicsEffect(effect)
                 self.owner._bucket_drag_source = self
+                self.owner._bucket_drag_last = None
                 try:
                     result = drag.exec(Qt.MoveAction)
                 finally:
@@ -657,6 +658,8 @@ class VidCurator(QMainWindow):
         self.bucket_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.bucket_scroll.setMinimumWidth(0)
         self.bucket_panel = QWidget()
+        self.bucket_panel.setAcceptDrops(True)
+        self.bucket_scroll.viewport().setAcceptDrops(True)
         self.bucket_panel.setStyleSheet("background:transparent;")
         self.decision_actions = QGridLayout(self.bucket_panel)
         self.decision_actions.setContentsMargins(0, 0, 0, 0)
@@ -869,6 +872,14 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        source = getattr(self, "_bucket_drag_source", None)
+        if source is not None and event.type() in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop):
+            if isinstance(obj, QWidget) and (obj is self.bucket_scroll.viewport() or self.bucket_scroll.viewport().isAncestorOf(obj)) and event.source() is source:
+                event.acceptProposedAction()
+                if event.type() != QEvent.Drop:
+                    point = obj.mapTo(self.bucket_panel, event.position().toPoint())
+                    self._preview_bucket_at(source, point)
+                return True
         if hasattr(self, "bucket_scroll") and obj is self.bucket_scroll.viewport() and event.type() == QEvent.Resize:
             QTimer.singleShot(0, self._layout_bucket_buttons)
         if event.type() == QEvent.ToolTip:
@@ -2203,6 +2214,38 @@ class VidCurator(QMainWindow):
             color = BUCKET_COLORS[self.buckets.index(bucket) % len(BUCKET_COLORS)]
             self.settings.setValue(key, color)
         return color
+
+    def _preview_bucket_at(self, source, point):
+        buttons = self.bucket_buttons
+        if source not in buttons:
+            return
+        if self._bucket_drag_last == point:
+            return
+        self._bucket_drag_last = point
+        # Determine insertion from the nearest row and the centres of its buttons.
+        rows = {}
+        for button in buttons:
+            rows.setdefault(button.geometry().center().y(), []).append(button)
+        if not rows:
+            return
+        row = rows[min(rows, key=lambda y: abs(y - point.y()))]
+        target = next((b for b in row if point.x() < b.geometry().center().x()), None)
+        remaining = [b for b in buttons if b is not source]
+        if target is source:
+            return
+        if target is not None:
+            index = remaining.index(target)
+        else:
+            last = row[-1]
+            if last is source:
+                return
+            index = remaining.index(last) + 1
+        if index == buttons.index(source):
+            return
+        remaining.insert(index, source)
+        self.bucket_buttons = remaining
+        self._layout_bucket_buttons()
+        self.decision_actions.activate()
 
     def _preview_bucket_move(self, source, target, x):
         buttons = self.bucket_buttons
