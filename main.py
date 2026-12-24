@@ -285,6 +285,18 @@ class FullscreenVideo(QWidget):
             self.frame.paint(painter, QRectF(self.rect()), options)
 
 
+def styled_combo():
+    combo = QComboBox()
+    combo.setView(QListView())
+    view = combo.view()
+    view.setMinimumWidth(150)
+    view.setSpacing(0)
+    view.setFrameShape(QFrame.NoFrame)
+    view.setContentsMargins(0, 0, 0, 0)
+    view.window().setStyleSheet("background:#192232; border:0; padding:0; margin:0;")
+    return combo
+
+
 class BucketButton(QPushButton):
     def __init__(self, owner, bucket_id, label):
         super().__init__(label)
@@ -458,13 +470,7 @@ class VidCurator(QMainWindow):
         self.export_btn = QPushButton("Export")
         self.hint_label = QLabel(HINT)
         self.mode_label = QLabel("REŽIM")
-        self.mode_combo = QComboBox()
-        self.mode_combo.setView(QListView())
-        self.mode_combo.view().setMinimumWidth(150)
-        self.mode_combo.view().setSpacing(0)
-        self.mode_combo.view().setFrameShape(QFrame.NoFrame)
-        self.mode_combo.view().setContentsMargins(0, 0, 0, 0)
-        self.mode_combo.view().window().setStyleSheet("background:#192232; border:0; padding:0; margin:0;")
+        self.mode_combo = styled_combo()
         self.mode_combo.addItems(["Videa", "Fotky", "Obojí"])
         self.brand_mark = QLabel("VC")
         self.brand_title = QLabel("VidCurator")
@@ -600,13 +606,7 @@ class VidCurator(QMainWindow):
         self.autoplay_cb.hide()
         stage_header.addWidget(self.mode_label)
         stage_header.addWidget(self.mode_combo)
-        self.sort_combo = QComboBox()
-        self.sort_combo.setView(QListView())
-        self.sort_combo.view().setMinimumWidth(150)
-        self.sort_combo.view().setSpacing(0)
-        self.sort_combo.view().setFrameShape(QFrame.NoFrame)
-        self.sort_combo.view().setContentsMargins(0, 0, 0, 0)
-        self.sort_combo.view().window().setStyleSheet("background:#192232; border:0; padding:0; margin:0;")
+        self.sort_combo = styled_combo()
         self.sort_combo.addItems(["Název A–Z", "Název Z–A", "Velikost ↑", "Velikost ↓", "Délka ↑", "Délka ↓", "Náhodně"])
         self.sort_combo.setCurrentIndex(max(0, min(6, self.settings.value("sortOrder", 0, type=int))))
         self.sort_combo.currentIndexChanged.connect(self.change_sort)
@@ -2228,14 +2228,13 @@ class VidCurator(QMainWindow):
             QCheckBox::indicator { width:20px; height:20px; border:2px solid #aab6c8; border-radius:4px; background:#0b0f16; }
             QCheckBox::indicator:checked { background:#60a5fa; border:2px solid #dbeafe; }
             QCheckBox::indicator:unchecked:hover { border-color:#ffffff; }
-            QComboBox, QPushButton { background: #263348; color: #ffffff; border: 1px solid #53627a; border-radius: 6px; padding: 7px 12px; }
-            QComboBox QAbstractItemView { background: #263348; color: #ffffff; selection-background-color: #16438b; selection-color: #ffffff; }
+            QPushButton { background: #263348; color: #ffffff; border: 1px solid #53627a; border-radius: 6px; padding: 7px 12px; }
             QPushButton:hover { background: #394b65; }
         """)
         dialog.setMinimumWidth(440)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Rychlost přehrávání"))
-        speed = QComboBox()
+        speed = styled_combo()
         for rate in self.available_playback_rates():
             speed.addItem(f"{rate:g}×", rate)
         speed.setCurrentIndex(max(0, speed.findData(self.player.playbackRate())))
@@ -2251,7 +2250,7 @@ class VidCurator(QMainWindow):
         autoplay.setChecked(self.autoplay_cb.isChecked())
         layout.addWidget(autoplay)
         layout.addWidget(QLabel("Lišta ve fullscreenu – doba zobrazení"))
-        fs_delay = QComboBox()
+        fs_delay = styled_combo()
         fs_delay.setObjectName("fullscreenHideDelay")
         for seconds in (0.2, 0.5, 1.0, 2.0, 3.0):
             fs_delay.addItem(f"{seconds:g} s".replace(".", ","), seconds)
