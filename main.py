@@ -220,23 +220,10 @@ def wait(ms):
 class BackgroundWidget(QWidget):
     def __init__(self, image_path, parent=None):
         super().__init__(parent)
-        self._pixmap = QPixmap(str(image_path))
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.SmoothPixmapTransform)
-        if self._pixmap.isNull():
-            painter.fillRect(self.rect(), QColor("#0b0f16"))
-            return
-        scaled = self._pixmap.scaled(
-            self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
-        )
-        painter.drawPixmap(
-            (self.width() - scaled.width()) // 2,
-            (self.height() - scaled.height()) // 2,
-            scaled,
-        )
-        painter.fillRect(self.rect(), QColor(6, 10, 18, 200))
+        painter.fillRect(self.rect(), QColor("#0b0f16"))
 
 
 class ElidedLabel(QLabel):
