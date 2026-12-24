@@ -861,17 +861,23 @@ class VidCurator(QMainWindow):
         if not self.files or self._is_photo():
             return
         self._fs_maximized = self.isMaximized()
-        self._fs_normal = self.takeCentralWidget()
-        self._fs_normal.hide()
-        self._fs_host = QWidget()
-        self._fs_host.setStyleSheet("background:black;")
-        self.setCentralWidget(self._fs_host)
-        self.player.setVideoOutput(None)
-        self.stage.removeWidget(self.video)
-        self.video.setParent(self._fs_host)
-        self.video.setGeometry(self._fs_host.rect())
-        self.video.show()
-        self.player.setVideoOutput(self.video)
+        self._fs_margins = []
+        self._fs_host = self.centralWidget()
+        self._fs_hidden = []
+        current = self.video
+        while current is not self._fs_host:
+            parent = current.parentWidget()
+            if parent is None:
+                break
+            for child in parent.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
+                if child is not current and not child.isHidden():
+                    self._fs_hidden.append(child)
+                    child.hide()
+            layout = parent.layout()
+            if layout is not None:
+                self._fs_margins.append((layout, layout.contentsMargins()))
+                layout.setContentsMargins(0, 0, 0, 0)
+            current = parent
         self._fs_controls = QWidget(self._fs_host)
         self._fs_controls.setStyleSheet("background:transparent; border:none;")
         layout = QVBoxLayout(self._fs_controls)
@@ -900,7 +906,6 @@ class VidCurator(QMainWindow):
         self._fs_timer.timeout.connect(self._fs_tick)
         self._fs_last_inside = 0
         self.showFullScreen()
-        QTimer.singleShot(100, self._fs_refresh_video)
         self._fs_controls.hide()
         self._fs_timer.start()
         self._fs_tick()
@@ -946,7 +951,6 @@ class VidCurator(QMainWindow):
         if not self.files or self._is_photo():
             self._exit_fullscreen()
             return
-        self.video.setGeometry(host.rect())
         controls = self._fs_controls
         width = max(1, host.width()-16)
         controls.setGeometry(8, max(0, host.height()-controls.sizeHint().height()-7), width, controls.sizeHint().height())
@@ -972,15 +976,13 @@ class VidCurator(QMainWindow):
         self._fs_timer.stop()
         self._fs_timer.deleteLater()
         self._fs_host = None
-        self.player.setVideoOutput(None)
-        self.video.hide()
-        self.stage.insertWidget(0, self.video)
-        self.player.setVideoOutput(self.video)
+        self._fs_controls.hide()
+        self._fs_controls.deleteLater()
+        for layout, margins in self._fs_margins:
+            layout.setContentsMargins(margins)
+        for widget in self._fs_hidden:
+            widget.show()
         self.stage.setCurrentWidget(self.photo if self._is_photo() else self.video)
-        self.takeCentralWidget()
-        self.setCentralWidget(self._fs_normal)
-        self._fs_normal.show()
-        host.deleteLater()
         if self._fs_maximized:
             self.showMaximized()
         else:
@@ -988,6 +990,9 @@ class VidCurator(QMainWindow):
 
     def eventFilter(self, obj, event):
         if getattr(self, "_fs_host", None) is not None:
+            if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton and obj in (self.video, self._fs_host, self.stage):
+                self._exit_fullscreen()
+                return True
             if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape and QApplication.activeModalWidget() is None:
                 self._exit_fullscreen()
                 return True
@@ -1501,8 +1506,7 @@ class VidCurator(QMainWindow):
         self.file_label.setText(path.name)
         self.file_label.setToolTip(str(path))
         if is_video:
-            if getattr(self, "_fs_host", None) is None:
-                self.stage.setCurrentWidget(self.video)
+            self.stage.setCurrentWidget(self.video)
             self.player.setPlaybackRate(1.0)
             self.player.setSource(QUrl.fromLocalFile(str(path)))
             self.apply_playback_rate()
