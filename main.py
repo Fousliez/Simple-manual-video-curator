@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QMimeData, QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
-from PySide6.QtGui import QPainterPath, QDrag, QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QCursor, QPainterPath, QDrag, QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -854,7 +854,141 @@ class VidCurator(QMainWindow):
         self.settings.sync()
         self._update_mute_button()
 
+    def _toggle_fullscreen(self):
+        if getattr(self, "_fs_host", None) is not None:
+            self._exit_fullscreen()
+            return
+        if not self.files or self._is_photo():
+            return
+        self._fs_maximized = self.isMaximized()
+        self._fs_normal = self.takeCentralWidget()
+        self._fs_normal.hide()
+        self._fs_host = QWidget()
+        self._fs_host.setStyleSheet("background:black;")
+        self.setCentralWidget(self._fs_host)
+        self.stage.removeWidget(self.video)
+        self.video.setParent(self._fs_host)
+        self.video.show()
+        self._fs_controls = QWidget(self._fs_host)
+        self._fs_controls.setStyleSheet("background:transparent; border:none;")
+        layout = QVBoxLayout(self._fs_controls)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        timeline = QHBoxLayout()
+        self._fs_slider = QSlider(Qt.Horizontal)
+        self._fs_slider.setFocusPolicy(Qt.NoFocus)
+        self._fs_slider.setStyleSheet("QSlider::groove:horizontal {height:4px;background:#888;border-radius:2px;} QSlider::sub-page:horizontal {background:#60a5fa;} QSlider::handle:horizontal {background:#fff;width:10px;margin:-4px 0;border-radius:5px;}")
+        self._fs_slider.setRange(0, max(0, self.player.duration()))
+        self._fs_slider.setValue(self.player.position())
+        self._fs_slider.sliderMoved.connect(self.player.setPosition)
+        timeline.addWidget(self._fs_slider, 1)
+        self._fs_time = QLabel()
+        self._fs_time.setStyleSheet("color:white;font-weight:700;background:transparent;")
+        timeline.addWidget(self._fs_time)
+        layout.addLayout(timeline)
+        rows = QVBoxLayout()
+        rows.setSpacing(4)
+        self._fs_rows = rows
+        layout.addLayout(rows)
+        self._fs_buttons = []
+        self._fs_build_buttons()
+        self._fs_timer = QTimer(self)
+        self._fs_timer.setInterval(50)
+        self._fs_timer.timeout.connect(self._fs_tick)
+        self._fs_last_inside = 0
+        self.showFullScreen()
+        self._fs_controls.hide()
+        self._fs_timer.start()
+        self._fs_tick()
+
+    def _fs_build_buttons(self):
+        while self._fs_rows.count():
+            item = self._fs_rows.takeAt(0)
+            row = item.layout()
+            if row:
+                while row.count():
+                    w = row.takeAt(0).widget()
+                    if w:
+                        w.hide()
+                        w.deleteLater()
+                row.deleteLater()
+        self._fs_buttons = []
+        for i, bucket in enumerate(self.buckets):
+            button = QPushButton(bucket["label"])
+            button.setFocusPolicy(Qt.NoFocus)
+            button.setStyleSheet(f"background:{self._bucket_color(bucket)};color:white;border:none;border-radius:8px;padding:8px 14px;font-weight:700;")
+            button.clicked.connect(lambda _, i=i: self.mark(i))
+            self._fs_buttons.append(button)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        for button in self._fs_buttons:
+            row.addWidget(button)
+        self._fs_rows.addLayout(row)
+
+    def _fs_tick(self):
+        host = getattr(self, "_fs_host", None)
+        if host is None:
+            return
+        if not self.files or self._is_photo():
+            self._exit_fullscreen()
+            return
+        self.video.setGeometry(host.rect())
+        controls = self._fs_controls
+        width = max(1, host.width()-16)
+        controls.setGeometry(8, max(0, host.height()-controls.sizeHint().height()-7), width, controls.sizeHint().height())
+        controls.raise_()
+        point = host.mapFromGlobal(QCursor.pos())
+        inside = host.rect().contains(point) and (point.y() >= host.height()-18 or (controls.isVisible() and controls.geometry().contains(point)))
+        import time
+        now = time.monotonic()
+        if inside or self._fs_slider.isSliderDown() or any(b.isDown() for b in self._fs_buttons):
+            self._fs_last_inside = now
+        auto = self.settings.value("fullscreenAutoHide", True, type=bool)
+        delay = self.settings.value("fullscreenHideDelay", 1.0, type=float)
+        controls.setVisible(not auto or now-self._fs_last_inside < delay)
+        self._fs_slider.setRange(0, max(0, self.player.duration()))
+        if not self._fs_slider.isSliderDown():
+            self._fs_slider.setValue(self.player.position())
+        self._fs_time.setText(f"{fmt(self.player.position())} / {fmt(self.player.duration())}")
+
+    def _exit_fullscreen(self):
+        host = getattr(self, "_fs_host", None)
+        if host is None:
+            return
+        self._fs_timer.stop()
+        self._fs_timer.deleteLater()
+        self._fs_host = None
+        self.video.hide()
+        self.stage.insertWidget(0, self.video)
+        self.stage.setCurrentWidget(self.photo if self._is_photo() else self.video)
+        self.takeCentralWidget()
+        self.setCentralWidget(self._fs_normal)
+        self._fs_normal.show()
+        host.deleteLater()
+        if self._fs_maximized:
+            self.showMaximized()
+        else:
+            self.showNormal()
+
     def eventFilter(self, obj, event):
+        if getattr(self, "_fs_host", None) is not None:
+            if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape and QApplication.activeModalWidget() is None:
+                self._exit_fullscreen()
+                return True
+            if obj is self._fs_slider and event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+                value = round(self._fs_slider.maximum() * max(0, min(1, event.position().x()/max(1,self._fs_slider.width()))))
+                self._fs_slider.setValue(value)
+                self.player.setPosition(value)
+                self._fs_slider.setSliderDown(True)
+                return True
+            if obj is self._fs_slider and event.type() == QEvent.MouseMove and self._fs_slider.isSliderDown():
+                value = round(self._fs_slider.maximum() * max(0, min(1, event.position().x()/max(1,self._fs_slider.width()))))
+                self._fs_slider.setValue(value)
+                self.player.setPosition(value)
+                return True
+            if obj is self._fs_slider and event.type() == QEvent.MouseButtonRelease:
+                self._fs_slider.setSliderDown(False)
+                return True
         source = getattr(self, "_bucket_drag_source", None)
         if source is not None and event.type() in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop):
             if isinstance(obj, QWidget) and (obj is self.bucket_scroll.viewport() or self.bucket_scroll.viewport().isAncestorOf(obj)) and event.source() is source:
@@ -891,7 +1025,7 @@ class VidCurator(QMainWindow):
             return True
         if obj is getattr(self, "video", None):
             if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
-                self.video.setFullScreen(not self.video.isFullScreen())
+                self._toggle_fullscreen()
                 return True
             if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape and self.video.isFullScreen():
                 self.video.setFullScreen(False)
@@ -1351,7 +1485,8 @@ class VidCurator(QMainWindow):
         self.file_label.setText(path.name)
         self.file_label.setToolTip(str(path))
         if is_video:
-            self.stage.setCurrentWidget(self.video)
+            if getattr(self, "_fs_host", None) is None:
+                self.stage.setCurrentWidget(self.video)
             self.player.setPlaybackRate(1.0)
             self.player.setSource(QUrl.fromLocalFile(str(path)))
             self.apply_playback_rate()
@@ -2090,6 +2225,15 @@ class VidCurator(QMainWindow):
         autoplay = QCheckBox("Automaticky přehrávat další video")
         autoplay.setChecked(self.autoplay_cb.isChecked())
         layout.addWidget(autoplay)
+        fs_auto = QCheckBox("Automaticky skrývat ovládání ve fullscreenu")
+        fs_auto.setChecked(self.settings.value("fullscreenAutoHide", True, type=bool))
+        layout.addWidget(fs_auto)
+        layout.addWidget(QLabel("Prodleva skrytí fullscreen ovládání"))
+        fs_delay = QComboBox()
+        for seconds in [0.2] + [n/2 for n in range(1, 21)]:
+            fs_delay.addItem(f"{seconds:g} s", seconds)
+        fs_delay.setCurrentIndex(max(0, fs_delay.findData(self.settings.value("fullscreenHideDelay", 1.0, type=float))))
+        layout.addWidget(fs_delay)
         todo_btn = QPushButton("Plán úprav (TODO)")
         todo_btn.clicked.connect(lambda: self.show_todo(dialog))
         tools_row = QHBoxLayout()
@@ -2105,6 +2249,8 @@ class VidCurator(QMainWindow):
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.Accepted:
             return
+        self.settings.setValue("fullscreenAutoHide", fs_auto.isChecked())
+        self.settings.setValue("fullscreenHideDelay", fs_delay.currentData())
         self.settings.setValue("playbackRate", speed.currentData())
         self.apply_playback_rate()
         self.settings.setValue("timelineThumbnails", thumbs.isChecked())
