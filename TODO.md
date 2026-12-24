@@ -13,3 +13,7 @@
 - [ ] Galerie slouží primárně ke kontrole označených a neoznačených videí, nikoli jako hlavní rozhraní třídění.
 - [ ] Generování náhledů na pozadí s nízkou prioritou CPU/I/O, nejvýše jeden pracovní proces, omezený počet vláken a prodlevy mezi úlohami; přehrávání a odezva UI mají přednost.
 - [x] Filtr galerie Všechna / Označená / Neoznačená (výchozí Všechna, nejnovější označení nahoře; ověřit GUI).
+
+## Další úpravy rozhraní
+- [ ] Změna pořadí cílových složek přetažením tlačítek.
+- [ ] U názvu otevřené složky zobrazit počet a celkovou velikost načtených médií.
