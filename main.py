@@ -1563,7 +1563,54 @@ class VidCurator(QMainWindow):
     def _on_error(self, error, message):
         if not self.files or self._is_photo():
             return
-        self.file_label.setText(f"Nelze přehrát {self.files[self.index].name}: {message}")
+        path = self.files[self.index]
+        if self.player.source().toLocalFile() != str(path):
+            return
+        self.file_label.setText(f"Nelze přehrát {path.name}: {message}")
+        if getattr(self, "_error_pending", False):
+            return
+        self._error_pending = True
+        QTimer.singleShot(0, lambda: self._show_playback_error(path, message))
+
+    def _show_playback_error(self, path, message):
+        try:
+            if not self.files or self.files[self.index] != path:
+                return
+            self.player.pause()
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Warning)
+            box.setWindowTitle("Video nelze přehrát")
+            box.setTextFormat(Qt.PlainText)
+            box.setText(f"{path.name}\n\n{message}")
+            retry = box.addButton("Zkusit znovu", QMessageBox.ActionRole)
+            skip = box.addButton("Přeskočit", QMessageBox.ActionRole)
+            skip.setEnabled(self.index + 1 < len(self.files))
+            external = box.addButton("Externí přehrávač", QMessageBox.ActionRole)
+            reveal = box.addButton("Zobrazit soubor ve složce", QMessageBox.ActionRole)
+            close = box.addButton("Zavřít", QMessageBox.RejectRole)
+            box.setDefaultButton(close)
+            box.setEscapeButton(close)
+            box.exec()
+            chosen = box.clickedButton()
+            if chosen == external:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve())))
+            elif chosen == reveal:
+                if sys.platform == "win32":
+                    subprocess.Popen(["explorer.exe", "/select," + str(path.resolve())])
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", str(path.resolve())])
+                else:
+                    try:
+                        subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1", "--object-path", "/org/freedesktop/FileManager1", "--method", "org.freedesktop.FileManager1.ShowItems", "[" + repr(path.resolve().as_uri()) + "]", ""], check=True, timeout=3, capture_output=True)
+                    except (OSError, subprocess.SubprocessError):
+                        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent.resolve())))
+        finally:
+            self._error_pending = False
+        if chosen == retry:
+            self.player.setSource(QUrl())
+            self.load(autoplay=True)
+        elif chosen == skip:
+            self.step(1)
 
     def show_help(self):
         QMessageBox.information(
@@ -1628,6 +1675,35 @@ class VidCurator(QMainWindow):
         self._update_counts()
         self._update_badge()
 
+    def _check_move_space(self, jobs):
+        required = {}
+        locations = {}
+        try:
+            for src, dst in jobs:
+                parent = dst.resolve()
+                while not parent.exists():
+                    parent = parent.parent
+                if not parent.is_dir():
+                    raise OSError(f"Cíl není složka: {parent}")
+                source = src.stat()
+                device = parent.stat().st_dev
+                if source.st_dev == device:
+                    continue
+                required[device] = required.get(device, 0) + source.st_size
+                locations[device] = parent
+            shortages = []
+            for device, needed in required.items():
+                free = shutil.disk_usage(locations[device]).free
+                if free < needed:
+                    shortages.append(f"{locations[device]}\nPotřeba: {needed / 1e9:.2f} GB\nVolné: {free / 1e9:.2f} GB\nChybí: {(needed-free) / 1e9:.2f} GB")
+            if shortages:
+                QMessageBox.warning(self, "Nedostatek místa na disku", "\n\n".join(shortages) + "\n\nŽádný soubor nebyl přesunut.")
+                return False
+        except OSError as e:
+            QMessageBox.warning(self, "Nelze ověřit místo na disku", str(e) + "\n\nŽádný soubor nebyl přesunut.")
+            return False
+        return True
+
     def finish(self):
         if not self.files or self.folder is None:
             return
@@ -1643,6 +1719,9 @@ class VidCurator(QMainWindow):
             return
         plans = curator.plan_moves(jobs)
         if not self._confirm_finish(plans, len(self.files) - len(jobs)):
+            return
+
+        if not self._check_move_space(jobs):
             return
 
         self.player.stop()
