@@ -911,7 +911,7 @@ class VidCurator(QMainWindow):
         self._fs_slider.sliderMoved.connect(self.player.setPosition)
         timeline.addWidget(self._fs_slider, 1)
         self._fs_time = QLabel()
-        self._fs_time.setStyleSheet("color:white;font-weight:700;background:transparent;")
+        self._fs_time.setStyleSheet("color:white;font-size:16px;font-weight:700;background:transparent;")
         timeline.addWidget(self._fs_time)
         layout.addLayout(timeline)
         rows = QVBoxLayout()
