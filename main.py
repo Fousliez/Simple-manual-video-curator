@@ -6,8 +6,8 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtCore import QMimeData, QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
+from PySide6.QtGui import QDrag, QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QGridLayout,
+    QScrollArea,
     QHeaderView,
     QLabel,
     QInputDialog,
@@ -257,6 +259,54 @@ class ElidedLabel(QLabel):
     def _refresh(self):
         elided = self.fontMetrics().elidedText(self._full_text, Qt.ElideRight, max(0, self.width()))
         super().setText(elided)
+
+
+class BucketButton(QPushButton):
+    def __init__(self, owner, bucket_id, label):
+        super().__init__(label)
+        self.owner = owner
+        self.bucket_id = bucket_id
+        self.press_pos = None
+        self.setAcceptDrops(True)
+
+    def mousePressEvent(self, event):
+        self.press_pos = event.position().toPoint() if event.button() == Qt.LeftButton else None
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.press_pos is not None and event.buttons() & Qt.LeftButton:
+            if (event.position().toPoint() - self.press_pos).manhattanLength() >= QApplication.startDragDistance():
+                self.press_pos = None
+                self.setDown(False)
+                drag = QDrag(self)
+                mime = QMimeData()
+                mime.setData("application/x-vidcurator-bucket", self.bucket_id.encode("utf-8"))
+                drag.setMimeData(mime)
+                drag.setPixmap(self.grab())
+                drag.exec(Qt.MoveAction)
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self.press_pos = None
+        super().mouseReleaseEvent(event)
+
+    def dragEnterEvent(self, event):
+        if isinstance(event.source(), BucketButton) and event.source().owner is self.owner:
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event):
+        source = event.source()
+        if isinstance(source, BucketButton) and source.owner is self.owner:
+            event.acceptProposedAction()
+            QTimer.singleShot(0, lambda a=source.bucket_id, b=self.bucket_id: self.owner._reorder_buckets(a, b))
+        else:
+            super().dropEvent(event)
 
 
 class VidCurator(QMainWindow):
@@ -569,12 +619,23 @@ class VidCurator(QMainWindow):
         decision = QHBoxLayout(decision_card)
         decision.setContentsMargins(14, 12, 14, 12)
         decision.setSpacing(10)
-        self.decision_actions = QHBoxLayout()
-        self.decision_actions.setSpacing(10)
-        decision.addLayout(self.decision_actions)
-        decision.addStretch(1)
-        decision.addSpacing(8)
-        decision.addSpacing(20)
+        self.bucket_scroll = QScrollArea()
+        self.bucket_scroll.setWidgetResizable(True)
+        self.bucket_scroll.setFrameShape(QFrame.NoFrame)
+        self.bucket_scroll.setStyleSheet("QScrollArea { background:transparent; border:none; }")
+        self.bucket_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.bucket_scroll.setMinimumWidth(0)
+        self.bucket_panel = QWidget()
+        self.bucket_panel.setStyleSheet("background:transparent;")
+        self.decision_actions = QGridLayout(self.bucket_panel)
+        self.decision_actions.setContentsMargins(0, 0, 0, 0)
+        self.decision_actions.setSpacing(6)
+        self.decision_actions.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.bucket_buttons = []
+        self.bucket_scroll.setWidget(self.bucket_panel)
+        self.bucket_scroll.setFixedHeight(52)
+        self.bucket_scroll.viewport().installEventFilter(self)
+        decision.addWidget(self.bucket_scroll, 1)
         decision.addWidget(self.finish_btn)
 
         bottom = QHBoxLayout()
@@ -777,6 +838,8 @@ class VidCurator(QMainWindow):
         self._update_mute_button()
 
     def eventFilter(self, obj, event):
+        if hasattr(self, "bucket_scroll") and obj is self.bucket_scroll.viewport() and event.type() == QEvent.Resize:
+            QTimer.singleShot(0, self._layout_bucket_buttons)
         if event.type() == QEvent.ToolTip:
             return True
         if obj is getattr(self, "folder_label", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.MiddleButton:
@@ -1367,8 +1430,7 @@ class VidCurator(QMainWindow):
         self.counts.setTextFormat(Qt.RichText)
         self.counts.setText(f"Zbývá <b>{remaining}</b> z {len(self.files)}")
         for i, bucket in enumerate(self.buckets):
-            item = self.decision_actions.itemAt(i)
-            if item is not None and item.widget() is not None:
+            if i < len(self.bucket_buttons):
                 bid = bucket["id"]
                 size = sizes[bid]
                 if size >= 10**9:
@@ -1381,7 +1443,8 @@ class VidCurator(QMainWindow):
                     label = "0 MB"
                 if bid in unknown:
                     label += " + ?"
-                item.widget().setText(f"{bucket['label']} ({counts[bid]} · {label})")
+                self.bucket_buttons[i].setText(f"{bucket['label']} ({counts[bid]} · {label})")
+        self._layout_bucket_buttons()
 
     def mark(self, index):
         if not self.files or index >= len(self.buckets):
@@ -2067,16 +2130,69 @@ class VidCurator(QMainWindow):
         self.thumbnail_processes.remove(process)
         process.deleteLater()
 
+    def _layout_bucket_buttons(self):
+        if not hasattr(self, "bucket_buttons"):
+            return
+        buttons = self.bucket_buttons
+        widths = [b.sizeHint().width() for b in buttons]
+        gap = self.decision_actions.spacing()
+        available = max(1, self.bucket_scroll.viewport().width())
+        two = sum(widths) + gap * max(0, len(widths)-1) > available and len(buttons) > 1
+        split = len(buttons)
+        if two:
+            split = min(range(1, len(buttons)), key=lambda n: max(sum(widths[:n])+gap*(n-1), sum(widths[n:])+gap*(len(widths)-n-1)))
+        while self.decision_actions.count():
+            item = self.decision_actions.takeAt(0)
+            line = item.layout()
+            if line is not None:
+                while line.count():
+                    line.takeAt(0)
+                line.deleteLater()
+        # Separate row containers avoid grid columns forcing equal widths.
+        for row, group in enumerate((buttons[:split], buttons[split:])):
+            if not group:
+                continue
+            line = QHBoxLayout()
+            line.setSpacing(gap)
+            for button in group:
+                line.addWidget(button)
+            line.addStretch(1)
+            self.decision_actions.addLayout(line, row, 0)
+        needed = max(sum(widths[:split])+gap*max(0,split-1), sum(widths[split:])+gap*max(0,len(widths)-split-1))
+        self.bucket_panel.setMinimumWidth(needed)
+        bar = self.bucket_scroll.horizontalScrollBar()
+        extra = bar.sizeHint().height() if needed > available else 0
+        self.bucket_scroll.setFixedHeight((102 if two else 48) + extra + 4)
+
+    def _reorder_buckets(self, source, target):
+        if source == target:
+            return
+        ids = [b["id"] for b in self.buckets]
+        if source not in ids or target not in ids:
+            return
+        a, b = ids.index(source), ids.index(target)
+        self.buckets.insert(b, self.buckets.pop(a))
+        self._build_bucket_buttons()
+        self._update_counts()
+        self._update_badge()
+        self._save_state()
+
     def _build_bucket_buttons(self):
         while self.decision_actions.count():
-            widget = self.decision_actions.takeAt(0).widget()
-            if widget:
-                widget.setParent(None)
-                widget.deleteLater()
+            item = self.decision_actions.takeAt(0)
+            line = item.layout()
+            if line is not None:
+                while line.count():
+                    line.takeAt(0)
+                line.deleteLater()
+        for widget in self.bucket_buttons:
+            widget.hide()
+            widget.deleteLater()
+        self.bucket_buttons = []
         for i, bucket in enumerate(self.buckets):
             color = BUCKET_COLORS[i % len(BUCKET_COLORS)]
             key = "W" if i == 0 else "S" if i == 1 else str(i + 1)
-            btn = QPushButton(bucket["label"])
+            btn = BucketButton(self, bucket["id"], bucket["label"])
             btn.setFocusPolicy(Qt.NoFocus)
             btn.setMinimumHeight(48)
             btn.setStyleSheet(
@@ -2087,7 +2203,8 @@ class VidCurator(QMainWindow):
             btn.clicked.connect(lambda _=False, i=i: self.mark(i))
             btn.setContextMenuPolicy(Qt.CustomContextMenu)
             btn.customContextMenuRequested.connect(lambda _, i=i: self.open_bucket(i))
-            self.decision_actions.addWidget(btn)
+            self.bucket_buttons.append(btn)
+        self._layout_bucket_buttons()
         self.decision_note.setText(
             "  ·  ".join(f"{b['label']} → {b['folder']}/" for b in self.buckets)
         )
