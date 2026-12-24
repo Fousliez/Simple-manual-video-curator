@@ -511,8 +511,8 @@ class VidCurator(QMainWindow):
         self.sort_combo.view().setFrameShape(QFrame.NoFrame)
         self.sort_combo.view().setContentsMargins(0, 0, 0, 0)
         self.sort_combo.view().window().setStyleSheet("background:#192232; border:0; padding:0; margin:0;")
-        self.sort_combo.addItems(["Název A–Z", "Název Z–A", "Velikost ↑", "Velikost ↓", "Délka ↑", "Délka ↓"])
-        self.sort_combo.setCurrentIndex(max(0, min(5, self.settings.value("sortOrder", 0, type=int))))
+        self.sort_combo.addItems(["Název A–Z", "Název Z–A", "Velikost ↑", "Velikost ↓", "Délka ↑", "Délka ↓", "Náhodně"])
+        self.sort_combo.setCurrentIndex(max(0, min(6, self.settings.value("sortOrder", 0, type=int))))
         self.sort_combo.currentIndexChanged.connect(self.change_sort)
         stage_header.addWidget(self.sort_combo)
         stage_header.addWidget(self.badge, 0, Qt.AlignVCenter)
@@ -788,8 +788,13 @@ class VidCurator(QMainWindow):
                 folder = self.files[self.index].parent
                 menu = QMenu(self)
                 action = menu.addAction("Otevřít složku")
-                if menu.exec(event.globalPosition().toPoint()) == action:
+                external = menu.addAction("Otevřít v externím přehrávači")
+                chosen = menu.exec(event.globalPosition().toPoint())
+                if chosen == action:
                     QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder.resolve())))
+                elif chosen == external:
+                    self.player.pause()
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.files[self.index].resolve())))
             return True
         if obj is getattr(self, "video", None):
             if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
@@ -1077,6 +1082,9 @@ class VidCurator(QMainWindow):
                 paths.sort(key=lambda p: (durations[p] < 0, durations[p] if order == 4 else -durations[p]))
             finally:
                 QApplication.restoreOverrideCursor()
+        elif order == 6:
+            import random
+            random.shuffle(paths)
         return paths
 
     def change_sort(self, order):
