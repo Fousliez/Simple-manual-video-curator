@@ -20,6 +20,7 @@
 - [x] Filtr galerie Všechna / Označená / Neoznačená (výchozí Všechna, nejnovější označení nahoře; ověřit GUI).
 
 ## Další úpravy rozhraní
+- [ ] Vlastní kompaktní tmavé záhlaví okna, případně sloučené s horním panelem nástrojů. Zachovat minimalizaci, maximalizaci, zavření, přetahování, změnu velikosti, dvojklik a přichytávání k okrajům obrazovky; ověřit na Linuxu.
 - [ ] Změna pořadí cílových složek přetažením tlačítek.
 - [ ] U názvu otevřené složky zobrazit počet a celkovou velikost načtených médií.
 
