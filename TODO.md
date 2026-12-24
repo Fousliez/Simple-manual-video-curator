@@ -4,7 +4,6 @@
 - [ ] Bezpečné vrácení fyzicky přesunutých souborů (kontrola kolizí).
 - [ ] Počítadlo zpracovaných videí za aktuální relaci.
 - [x] Náhledy 25 %, 50 %, 75 % v potvrzení vrácení akce (ověřit v Ubuntu).
-- [ ] Vlastní klávesové zkratky v nastavení.
 
 ## Výkon a galerie
 - [ ] Přednačítat další neoznačené video na pozadí během přehrávání aktuálního, bez narušení přehrávání.
@@ -37,4 +36,5 @@
   - Ověřit překryv nad QVideoWidget v Linuxu, průhlednost, ovládání myší, změny rozlišení, synchronizaci a návrat do normálního okna. Pokud nativní fullscreen nepodporuje spolehlivý překryv, použít vlastní fullscreen kontejner.
 
 ## Nízká priorita
+- [ ] Vlastní klávesové zkratky v nastavení.
 - [ ] Volitelné automatické pozastavení videa při přepnutí do jiné aplikace; po návratu zůstane pozastavené do ručního spuštění.
