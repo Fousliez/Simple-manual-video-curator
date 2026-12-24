@@ -268,77 +268,62 @@ class BucketButton(QPushButton):
         self.owner = owner
         self.bucket_id = bucket_id
         self.press_pos = None
-        self.setAcceptDrops(True)
+        self.drag_preview = None
 
     def mousePressEvent(self, event):
         self.press_pos = event.position().toPoint() if event.button() == Qt.LeftButton else None
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self.press_pos is not None and event.buttons() & Qt.LeftButton:
-            if (event.position().toPoint() - self.press_pos).manhattanLength() >= QApplication.startDragDistance():
-                hotspot = self.press_pos
-                self.press_pos = None
-                self.setDown(False)
-                drag = QDrag(self)
-                mime = QMimeData()
-                mime.setData("application/x-vidcurator-bucket", self.bucket_id.encode("utf-8"))
-                drag.setMimeData(mime)
-                original = self.grab()
-                pixmap = QPixmap(original.size())
-                pixmap.setDevicePixelRatio(original.devicePixelRatio())
-                pixmap.fill(Qt.transparent)
-                painter = QPainter(pixmap)
-                painter.setRenderHint(QPainter.Antialiasing)
-                mask = QPainterPath()
-                mask.addRoundedRect(0, 0, self.width(), self.height(), 10, 10)
-                painter.fillPath(mask, Qt.white)
-                painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
-                painter.drawPixmap(0, 0, original)
-                painter.end()
-                drag.setPixmap(pixmap)
-                drag.setHotSpot(hotspot)
-                original_order = list(self.owner.bucket_buttons)
-                effect = QGraphicsOpacityEffect(self)
-                effect.setOpacity(0.0)
-                self.setGraphicsEffect(effect)
-                self.owner._bucket_drag_source = self
-                self.owner._bucket_drag_last = None
-                try:
-                    result = drag.exec(Qt.MoveAction)
-                finally:
-                    self.owner._bucket_drag_source = None
-                    self.setGraphicsEffect(None)
-                if result == Qt.MoveAction:
-                    QTimer.singleShot(0, self.owner._commit_bucket_preview)
-                else:
-                    self.owner.bucket_buttons = original_order
-                    self.owner._layout_bucket_buttons()
-                return
-        super().mouseMoveEvent(event)
+        if self.press_pos is None or not event.buttons() & Qt.LeftButton:
+            return super().mouseMoveEvent(event)
+        if self.drag_preview is None:
+            if (event.position().toPoint() - self.press_pos).manhattanLength() < QApplication.startDragDistance():
+                return super().mouseMoveEvent(event)
+            self.setDown(False)
+            self.original_order = list(self.owner.bucket_buttons)
+            self.owner._bucket_drag_last = None
+            self.drag_preview = QLabel(self.owner)
+            self.drag_preview.setText(self.text())
+            self.drag_preview.setAlignment(Qt.AlignCenter)
+            self.drag_preview.setStyleSheet(self.styleSheet())
+            self.drag_preview.resize(self.size())
+            self.drag_preview.setAttribute(Qt.WA_TransparentForMouseEvents)
+            effect = QGraphicsOpacityEffect(self)
+            effect.setOpacity(0.0)
+            self.setGraphicsEffect(effect)
+            self.grabMouse()
+            self.drag_preview.show()
+            self.drag_preview.raise_()
+        global_pos = event.globalPosition().toPoint()
+        self.drag_preview.move(self.owner.mapFromGlobal(global_pos) - self.press_pos)
+        panel = self.owner.bucket_panel
+        point = panel.mapFromGlobal(global_pos)
+        self.owner._preview_bucket_at(self, point)
 
     def mouseReleaseEvent(self, event):
+        if self.drag_preview is not None:
+            inside = self.owner.bucket_scroll.viewport().rect().contains(
+                self.owner.bucket_scroll.viewport().mapFromGlobal(event.globalPosition().toPoint()))
+            self._end_drag(inside)
+            event.accept()
+            return
         self.press_pos = None
         super().mouseReleaseEvent(event)
 
-    def dragEnterEvent(self, event):
-        if isinstance(event.source(), BucketButton) and event.source().owner is self.owner:
-            event.acceptProposedAction()
+    def _end_drag(self, commit):
+        self.releaseMouse()
+        self.drag_preview.hide()
+        self.drag_preview.deleteLater()
+        self.drag_preview = None
+        self.press_pos = None
+        self.setDown(False)
+        self.setGraphicsEffect(None)
+        if commit:
+            QTimer.singleShot(0, self.owner._commit_bucket_preview)
         else:
-            super().dragEnterEvent(event)
-
-    def dragMoveEvent(self, event):
-        self.dragEnterEvent(event)
-        source = event.source()
-        if isinstance(source, BucketButton) and source.owner is self.owner:
-            self.owner._preview_bucket_move(source, self, event.position().x())
-
-    def dropEvent(self, event):
-        source = event.source()
-        if isinstance(source, BucketButton) and source.owner is self.owner:
-            event.acceptProposedAction()
-        else:
-            super().dropEvent(event)
+            self.owner.bucket_buttons = self.original_order
+            self.owner._layout_bucket_buttons()
 
 
 class VidCurator(QMainWindow):
@@ -882,6 +867,11 @@ class VidCurator(QMainWindow):
                 return True
         if hasattr(self, "bucket_scroll") and obj is self.bucket_scroll.viewport() and event.type() == QEvent.Resize:
             QTimer.singleShot(0, self._layout_bucket_buttons)
+        if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape:
+            for button in getattr(self, "bucket_buttons", []):
+                if button.drag_preview is not None:
+                    button._end_drag(False)
+                    return True
         if event.type() == QEvent.ToolTip:
             return True
         if obj is getattr(self, "folder_label", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.MiddleButton:
@@ -2245,7 +2235,8 @@ class VidCurator(QMainWindow):
         remaining.insert(index, source)
         self.bucket_buttons = remaining
         self._layout_bucket_buttons()
-        self.decision_actions.activate()
+        self.bucket_panel.layout().activate()
+        self.bucket_panel.update()
 
     def _preview_bucket_move(self, source, target, x):
         buttons = self.bucket_buttons
