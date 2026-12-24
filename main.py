@@ -2250,14 +2250,18 @@ class VidCurator(QMainWindow):
         autoplay = QCheckBox("Automaticky přehrávat další video")
         autoplay.setChecked(self.autoplay_cb.isChecked())
         layout.addWidget(autoplay)
-        fs_auto = QCheckBox("Automaticky skrývat ovládání ve fullscreenu")
-        fs_auto.setChecked(self.settings.value("fullscreenAutoHide", True, type=bool))
-        layout.addWidget(fs_auto)
-        layout.addWidget(QLabel("Prodleva skrytí fullscreen ovládání"))
+        layout.addWidget(QLabel("Lišta ve fullscreenu – doba zobrazení"))
         fs_delay = QComboBox()
-        for seconds in [0.2] + [n/2 for n in range(1, 21)]:
-            fs_delay.addItem(f"{seconds:g} s", seconds)
-        fs_delay.setCurrentIndex(max(0, fs_delay.findData(self.settings.value("fullscreenHideDelay", 1.0, type=float))))
+        fs_delay.setObjectName("fullscreenHideDelay")
+        for seconds in (0.2, 0.5, 1.0, 2.0, 3.0):
+            fs_delay.addItem(f"{seconds:g} s".replace(".", ","), seconds)
+        fs_delay.addItem("Vždy", -1.0)
+        if self.settings.value("fullscreenAutoHide", True, type=bool):
+            delay = self.settings.value("fullscreenHideDelay", 1.0, type=float)
+            index = fs_delay.findData(delay)
+            fs_delay.setCurrentIndex(index if index >= 0 else fs_delay.findData(1.0))
+        else:
+            fs_delay.setCurrentIndex(fs_delay.findData(-1.0))
         layout.addWidget(fs_delay)
         todo_btn = QPushButton("Plán úprav (TODO)")
         todo_btn.clicked.connect(lambda: self.show_todo(dialog))
@@ -2274,8 +2278,10 @@ class VidCurator(QMainWindow):
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.Accepted:
             return
-        self.settings.setValue("fullscreenAutoHide", fs_auto.isChecked())
-        self.settings.setValue("fullscreenHideDelay", fs_delay.currentData())
+        delay = fs_delay.currentData()
+        self.settings.setValue("fullscreenAutoHide", delay != -1.0)
+        if delay != -1.0:
+            self.settings.setValue("fullscreenHideDelay", delay)
         self.settings.setValue("playbackRate", speed.currentData())
         self.apply_playback_rate()
         self.settings.setValue("timelineThumbnails", thumbs.isChecked())
