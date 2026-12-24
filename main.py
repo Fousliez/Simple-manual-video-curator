@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QGridLayout,
+    QGraphicsOpacityEffect,
     QScrollArea,
     QHeaderView,
     QLabel,
@@ -297,9 +298,21 @@ class BucketButton(QPushButton):
                 painter.end()
                 drag.setPixmap(pixmap)
                 drag.setHotSpot(hotspot)
-                drag.setDragCursor(pixmap, Qt.MoveAction)
-                drag.setDragCursor(pixmap, Qt.IgnoreAction)
-                drag.exec(Qt.MoveAction)
+                original_order = list(self.owner.bucket_buttons)
+                effect = QGraphicsOpacityEffect(self)
+                effect.setOpacity(0.0)
+                self.setGraphicsEffect(effect)
+                self.owner._bucket_drag_source = self
+                try:
+                    result = drag.exec(Qt.MoveAction)
+                finally:
+                    self.owner._bucket_drag_source = None
+                    self.setGraphicsEffect(None)
+                if result == Qt.MoveAction:
+                    QTimer.singleShot(0, self.owner._commit_bucket_preview)
+                else:
+                    self.owner.bucket_buttons = original_order
+                    self.owner._layout_bucket_buttons()
                 return
         super().mouseMoveEvent(event)
 
@@ -315,12 +328,14 @@ class BucketButton(QPushButton):
 
     def dragMoveEvent(self, event):
         self.dragEnterEvent(event)
+        source = event.source()
+        if isinstance(source, BucketButton) and source.owner is self.owner:
+            self.owner._preview_bucket_move(source, self, event.position().x())
 
     def dropEvent(self, event):
         source = event.source()
         if isinstance(source, BucketButton) and source.owner is self.owner:
             event.acceptProposedAction()
-            QTimer.singleShot(0, lambda a=source.bucket_id, b=self.bucket_id: self.owner._reorder_buckets(a, b))
         else:
             super().dropEvent(event)
 
@@ -2188,6 +2203,28 @@ class VidCurator(QMainWindow):
             color = BUCKET_COLORS[self.buckets.index(bucket) % len(BUCKET_COLORS)]
             self.settings.setValue(key, color)
         return color
+
+    def _preview_bucket_move(self, source, target, x):
+        buttons = self.bucket_buttons
+        if source is target or source not in buttons or target not in buttons:
+            return
+        a, b = buttons.index(source), buttons.index(target)
+        # Cross the target midpoint before shifting the gap, preventing oscillation.
+        if (a < b and x < target.width()/2) or (a > b and x > target.width()/2):
+            return
+        buttons.insert(b, buttons.pop(a))
+        self._layout_bucket_buttons()
+        self.decision_actions.activate()
+
+    def _commit_bucket_preview(self):
+        by_id = {b["id"]: b for b in self.buckets}
+        for bucket in self.buckets:
+            self._bucket_color(bucket)
+        self.buckets = [by_id[button.bucket_id] for button in self.bucket_buttons]
+        self._build_bucket_buttons()
+        self._update_counts()
+        self._update_badge()
+        self._save_state()
 
     def _reorder_buckets(self, source, target):
         if source == target:
