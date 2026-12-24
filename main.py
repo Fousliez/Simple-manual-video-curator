@@ -909,6 +909,20 @@ class VidCurator(QMainWindow):
         self._fs_time = QLabel()
         self._fs_time.setStyleSheet("color:white;font-size:16px;font-weight:700;background:transparent;")
         timeline.addWidget(self._fs_time)
+        self._fs_volume = QSlider(Qt.Horizontal)
+        self._fs_volume.setFocusPolicy(Qt.NoFocus)
+        self._fs_volume.setFixedWidth(100)
+        self._fs_volume.setStyleSheet(self._fs_slider.styleSheet())
+        self._fs_volume.setRange(0, 100)
+        self._fs_volume.setValue(self.volume.value())
+        self._fs_volume.valueChanged.connect(self.volume.setValue)
+        timeline.addWidget(self._fs_volume)
+        self._fs_mute = QPushButton(self.mute_btn.text())
+        self._fs_mute.setFocusPolicy(Qt.NoFocus)
+        self._fs_mute.setFixedSize(34, 28)
+        self._fs_mute.setStyleSheet('color:white;background:transparent;border:none;font-size:17px;padding:0;')
+        self._fs_mute.clicked.connect(self.toggle_mute)
+        timeline.addWidget(self._fs_mute)
         layout.addLayout(timeline)
         rows = QVBoxLayout()
         rows.setSpacing(4)
@@ -952,8 +966,12 @@ class VidCurator(QMainWindow):
             self._fs_buttons.append(button)
         row = QHBoxLayout()
         row.setSpacing(6)
+        row.addStretch(1)
         for button in self._fs_buttons:
+            button.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            button.setMaximumWidth(max(120, button.sizeHint().width()))
             row.addWidget(button)
+        row.addStretch(1)
         self._fs_rows.addLayout(row)
 
     def _fs_tick(self):
@@ -971,7 +989,7 @@ class VidCurator(QMainWindow):
         inside = host.rect().contains(point) and (point.y() >= host.height()-18 or (controls.isVisible() and controls.geometry().contains(point)))
         import time
         now = time.monotonic()
-        if inside or self._fs_slider.isSliderDown() or any(b.isDown() for b in self._fs_buttons):
+        if inside or self._fs_slider.isSliderDown() or self._fs_volume.isSliderDown() or self._fs_mute.isDown() or any(b.isDown() for b in self._fs_buttons):
             self._fs_last_inside = now
         auto = self.settings.value("fullscreenAutoHide", True, type=bool)
         delay = self.settings.value("fullscreenHideDelay", 1.0, type=float)
@@ -980,6 +998,9 @@ class VidCurator(QMainWindow):
         if not self._fs_slider.isSliderDown():
             self._fs_slider.setValue(self.player.position())
         self._fs_time.setText(f"{fmt(self.player.position())} / {fmt(self.player.duration())}")
+        if not self._fs_volume.isSliderDown():
+            self._fs_volume.setValue(self.volume.value())
+        self._fs_mute.setText(self.mute_btn.text())
 
     def _exit_fullscreen(self):
         host = getattr(self, "_fs_host", None)
