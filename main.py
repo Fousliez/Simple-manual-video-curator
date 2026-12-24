@@ -6,9 +6,9 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QMimeData, QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
+from PySide6.QtCore import QPoint, QRectF, QMimeData, QSize, QEvent, QEventLoop, QLibraryInfo, QProcess, QSettings, Qt, QTimer, QTranslator, QUrl
 from PySide6.QtGui import QCursor, QPainterPath, QDrag, QDesktopServices, QIcon, QColor, QKeySequence, QPainter, QPixmap, QShortcut
-from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer, QVideoFrame
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QApplication,
@@ -262,6 +262,29 @@ class ElidedLabel(QLabel):
         super().setText(elided)
 
 
+class FullscreenVideo(QWidget):
+    """Paint the existing player's frames in a normal, overlay-friendly QWidget."""
+    def __init__(self):
+        super().__init__()
+        self.frame = QVideoFrame()
+        self.setAttribute(Qt.WA_OpaquePaintEvent)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def set_frame(self, frame):
+        self.frame = QVideoFrame(frame)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), Qt.black)
+        if self.frame.isValid():
+            options = QVideoFrame.PaintOptions()
+            options.backgroundColor = QColor("black")
+            options.aspectRatioMode = Qt.KeepAspectRatio
+            self.frame.paint(painter, QRectF(self.rect()), options)
+
+
 class BucketButton(QPushButton):
     def __init__(self, owner, bucket_id, label):
         super().__init__(label)
@@ -283,6 +306,7 @@ class BucketButton(QPushButton):
             self.setDown(False)
             self.original_order = list(self.owner.bucket_buttons)
             self.owner._bucket_drag_last = None
+            self.owner._bucket_drag_split = sum(b.y() == 0 for b in self.original_order)
             self.drag_preview = QLabel(self.owner)
             self.drag_preview.setText(self.text())
             self.drag_preview.setAlignment(Qt.AlignCenter)
@@ -292,7 +316,6 @@ class BucketButton(QPushButton):
             effect = QGraphicsOpacityEffect(self)
             effect.setOpacity(0.0)
             self.setGraphicsEffect(effect)
-            self.grabMouse()
             self.drag_preview.show()
             self.drag_preview.raise_()
         global_pos = event.globalPosition().toPoint()
@@ -305,22 +328,28 @@ class BucketButton(QPushButton):
         if self.drag_preview is not None:
             inside = self.owner.bucket_scroll.viewport().rect().contains(
                 self.owner.bucket_scroll.viewport().mapFromGlobal(event.globalPosition().toPoint()))
+            if inside:
+                point = self.owner.bucket_panel.mapFromGlobal(event.globalPosition().toPoint())
+                self.owner._preview_bucket_at(self, point)
             self._end_drag(inside)
+            # Clear QPushButton release state without activating a category.
+            self.setDown(False)
+            super().mouseReleaseEvent(event)
             event.accept()
             return
         self.press_pos = None
         super().mouseReleaseEvent(event)
 
     def _end_drag(self, commit):
-        self.releaseMouse()
         self.drag_preview.hide()
         self.drag_preview.deleteLater()
         self.drag_preview = None
         self.press_pos = None
         self.setDown(False)
         self.setGraphicsEffect(None)
+        self.owner._bucket_drag_split = None
         if commit:
-            QTimer.singleShot(0, self.owner._commit_bucket_preview)
+            self.owner._commit_bucket_preview()
         else:
             self.owner.bucket_buttons = self.original_order
             self.owner._layout_bucket_buttons()
@@ -705,7 +734,10 @@ class VidCurator(QMainWindow):
         central = BackgroundWidget(BACKGROUND)
         central.setObjectName("central")
         central.setLayout(layout)
-        self.setCentralWidget(central)
+        self._normal_page = central
+        self._central_pages = QStackedWidget()
+        self._central_pages.addWidget(central)
+        self.setCentralWidget(self._central_pages)
         self.setStyleSheet(STYLE)
 
         self.brand_mark.hide()
@@ -861,24 +893,11 @@ class VidCurator(QMainWindow):
         if not self.files or self._is_photo():
             return
         self._fs_maximized = self.isMaximized()
-        self._fs_margins = []
-        self._fs_host = self.centralWidget()
-        self._fs_hidden = []
-        current = self.video
-        while current is not self._fs_host:
-            parent = current.parentWidget()
-            if parent is None:
-                break
-            for child in parent.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
-                if child is not current and not child.isHidden():
-                    self._fs_hidden.append(child)
-                    child.hide()
-            layout = parent.layout()
-            if layout is not None:
-                self._fs_margins.append((layout, layout.contentsMargins()))
-                layout.setContentsMargins(0, 0, 0, 0)
-            current = parent
-        self._fs_controls = QWidget(self._fs_host)
+        self._fs_geometry = self.saveGeometry()
+        # Do not publish the active fullscreen state until all its controls exist:
+        # app-wide event filters run synchronously even while constructing widgets.
+        host = FullscreenVideo()
+        self._fs_controls = QWidget(host)
         self._fs_controls.setStyleSheet("background:transparent; border:none;")
         layout = QVBoxLayout(self._fs_controls)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -905,20 +924,17 @@ class VidCurator(QMainWindow):
         self._fs_timer.setInterval(50)
         self._fs_timer.timeout.connect(self._fs_tick)
         self._fs_last_inside = 0
-        self.showFullScreen()
         self._fs_controls.hide()
+        self._central_pages.addWidget(host)
+        sink = self.video.videoSink()
+        sink.videoFrameChanged.connect(host.set_frame)
+        host.set_frame(sink.videoFrame())
+        self._fs_host = host
+        self._central_pages.setCurrentWidget(host)
+        self.showFullScreen()
+        host.setFocus()
         self._fs_timer.start()
         self._fs_tick()
-
-    def _fs_refresh_video(self):
-        if getattr(self, "_fs_host", None) is None:
-            return
-        self.video.setGeometry(self._fs_host.rect())
-        self.video.show()
-        self.video.raise_()
-        self.player.setVideoOutput(None)
-        self.player.setVideoOutput(self.video)
-        self._fs_controls.raise_()
 
     def _fs_build_buttons(self):
         while self._fs_rows.count():
@@ -973,50 +989,41 @@ class VidCurator(QMainWindow):
         host = getattr(self, "_fs_host", None)
         if host is None:
             return
+        self._fs_host = None
         self._fs_timer.stop()
         self._fs_timer.deleteLater()
-        self._fs_host = None
-        self._fs_controls.hide()
-        self._fs_controls.deleteLater()
-        for layout, margins in self._fs_margins:
-            layout.setContentsMargins(margins)
-        for widget in self._fs_hidden:
-            widget.show()
-        self.stage.setCurrentWidget(self.photo if self._is_photo() else self.video)
+        self.video.videoSink().videoFrameChanged.disconnect(host.set_frame)
+        self._central_pages.setCurrentWidget(self._normal_page)
+        self._central_pages.removeWidget(host)
+        host.hide()
+        host.deleteLater()
         if self._fs_maximized:
             self.showMaximized()
         else:
             self.showNormal()
+            self.restoreGeometry(self._fs_geometry)
 
     def eventFilter(self, obj, event):
         if getattr(self, "_fs_host", None) is not None:
-            if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton and obj in (self.video, self._fs_host, self.stage):
+            if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton and obj is self._fs_host:
                 self._exit_fullscreen()
                 return True
             if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape and QApplication.activeModalWidget() is None:
                 self._exit_fullscreen()
                 return True
-            if obj is self._fs_slider and event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            if obj is getattr(self, "_fs_slider", None) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
                 value = round(self._fs_slider.maximum() * max(0, min(1, event.position().x()/max(1,self._fs_slider.width()))))
                 self._fs_slider.setValue(value)
                 self.player.setPosition(value)
                 self._fs_slider.setSliderDown(True)
                 return True
-            if obj is self._fs_slider and event.type() == QEvent.MouseMove and self._fs_slider.isSliderDown():
+            if obj is getattr(self, "_fs_slider", None) and event.type() == QEvent.MouseMove and self._fs_slider.isSliderDown():
                 value = round(self._fs_slider.maximum() * max(0, min(1, event.position().x()/max(1,self._fs_slider.width()))))
                 self._fs_slider.setValue(value)
                 self.player.setPosition(value)
                 return True
-            if obj is self._fs_slider and event.type() == QEvent.MouseButtonRelease:
+            if obj is getattr(self, "_fs_slider", None) and event.type() == QEvent.MouseButtonRelease:
                 self._fs_slider.setSliderDown(False)
-                return True
-        source = getattr(self, "_bucket_drag_source", None)
-        if source is not None and event.type() in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop):
-            if isinstance(obj, QWidget) and (obj is self.bucket_scroll.viewport() or self.bucket_scroll.viewport().isAncestorOf(obj)) and event.source() is source:
-                event.acceptProposedAction()
-                if event.type() != QEvent.Drop:
-                    point = obj.mapTo(self.bucket_panel, event.position().toPoint())
-                    self._preview_bucket_at(source, point)
                 return True
         if hasattr(self, "bucket_scroll") and obj is self.bucket_scroll.viewport() and event.type() == QEvent.Resize:
             QTimer.singleShot(0, self._layout_bucket_buttons)
@@ -1048,10 +1055,7 @@ class VidCurator(QMainWindow):
             if event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
                 self._toggle_fullscreen()
                 return True
-            if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape and self.video.isFullScreen():
-                self.video.setFullScreen(False)
-                return True
-        if obj is getattr(self, "video", None) and event.type() == QEvent.Wheel:
+        if obj in (getattr(self, "video", None), getattr(self, "_fs_host", None)) and event.type() == QEvent.Wheel:
             self.wheel_delta += event.angleDelta().y()
             steps = int(self.wheel_delta / 120)
             if steps:
@@ -1088,7 +1092,7 @@ class VidCurator(QMainWindow):
                     self.slider.setValue(value)
                     self.player.setPosition(value)
                     return True
-        if obj is self.video and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
+        if obj in (self.video, getattr(self, "_fs_host", None)) and event.type() == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
             self.toggle_play()
             return True
         if hasattr(self, "note_edit") and obj in (self.note_edit, self.note_edit.viewport()):
@@ -1186,7 +1190,7 @@ class VidCurator(QMainWindow):
     def closeEvent(self, event):
         self._remember_position()
         self._flush_note()
-        self.settings.setValue("windowGeometry", self.saveGeometry())
+        self.settings.setValue("windowGeometry", self._fs_geometry if getattr(self, "_fs_host", None) is not None else self.saveGeometry())
         self.settings.sync()
         super().closeEvent(event)
 
@@ -1207,6 +1211,7 @@ class VidCurator(QMainWindow):
             self.recent_menu.addAction("Žádné poslední složky").setEnabled(False)
 
     def open_path(self, folder, dropped_video=None):
+        self._exit_fullscreen()
         self._remember_position()
         self._flush_note()
         folder = Path(folder)
@@ -2334,7 +2339,10 @@ class VidCurator(QMainWindow):
         gap = 6
         available = max(1, self.bucket_scroll.viewport().width())
         split = len(buttons)
-        if sum(widths) + gap * max(0, len(widths)-1) > available and len(buttons) > 1:
+        fixed_split = getattr(self, "_bucket_drag_split", None)
+        if fixed_split is not None:
+            split = min(len(buttons), max(1, fixed_split))
+        elif sum(widths) + gap * max(0, len(widths)-1) > available and len(buttons) > 1:
             split = min(range(1, len(buttons)), key=lambda n: max(sum(widths[:n])+gap*(n-1), sum(widths[n:])+gap*(len(widths)-n-1)))
         needed = max(sum(widths[:split])+gap*max(0,split-1), sum(widths[split:])+gap*max(0,len(widths)-split-1))
         self.bucket_panel.setMinimumWidth(needed)
@@ -2347,9 +2355,7 @@ class VidCurator(QMainWindow):
                     button.setParent(self.bucket_panel)
                 width = button.sizeHint().width()
                 button.setGeometry(x, row * 54, width, 48)
-                if not button.isVisible() and not button.isHidden():
-                    pass
-                elif button.isHidden():
+                if button.isHidden():
                     button.show()
                 x += width + gap
 
@@ -2369,42 +2375,27 @@ class VidCurator(QMainWindow):
         if self._bucket_drag_last == point:
             return
         self._bucket_drag_last = point
-        # Determine insertion from the nearest row and the centres of its buttons.
+        # Keep a real empty slot, and only cross the midpoint of another button.
+        # Ignore the hidden dragged button itself when choosing the insertion index.
         rows = {}
         for button in buttons:
             rows.setdefault(button.geometry().center().y(), []).append(button)
         if not rows:
             return
         row = rows[min(rows, key=lambda y: abs(y - point.y()))]
-        target = next((b for b in row if point.x() < b.geometry().center().x()), None)
-        remaining = [b for b in buttons if b is not source]
-        if target is source:
+        if source in row and source.geometry().contains(point):
             return
-        if target is not None:
-            index = remaining.index(target)
-        else:
-            last = row[-1]
-            if last is source:
-                return
-            index = remaining.index(last) + 1
+        remaining = [b for b in buttons if b is not source]
+        neighbours = [b for b in row if b is not source]
+        if not neighbours:
+            return
+        target = next((b for b in neighbours if point.x() < b.geometry().center().x()), None)
+        index = remaining.index(target) if target is not None else remaining.index(neighbours[-1]) + 1
         if index == buttons.index(source):
             return
         remaining.insert(index, source)
         self.bucket_buttons = remaining
         self._layout_bucket_buttons()
-        self.bucket_panel.update()
-
-    def _preview_bucket_move(self, source, target, x):
-        buttons = self.bucket_buttons
-        if source is target or source not in buttons or target not in buttons:
-            return
-        a, b = buttons.index(source), buttons.index(target)
-        # Cross the target midpoint before shifting the gap, preventing oscillation.
-        if (a < b and x < target.width()/2) or (a > b and x > target.width()/2):
-            return
-        buttons.insert(b, buttons.pop(a))
-        self._layout_bucket_buttons()
-        self.decision_actions.activate()
 
     def _commit_bucket_preview(self):
         by_id = {b["id"]: b for b in self.buckets}
@@ -2648,3 +2639,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

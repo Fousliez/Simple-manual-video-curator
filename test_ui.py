@@ -6,8 +6,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QUrl
-from PySide6.QtGui import QDropEvent, QFocusEvent, QImage, QShortcut
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtGui import QColor, QDropEvent, QFocusEvent, QImage, QShortcut
+from PySide6.QtMultimedia import QVideoFrame
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -387,5 +388,66 @@ class UITest(unittest.TestCase):
         open_path.assert_called_once_with(self.root)
 
 
+    def test_fullscreen_renders_current_frame_and_exits(self):
+        app.installEventFilter(self.w)
+        self.addCleanup(app.removeEventFilter, self.w)
+        self.w.show()
+        QTest.qWait(20)
+        image = QImage(100, 50, QImage.Format_RGB32)
+        image.fill(QColor("red"))
+        self.w.video.videoSink().setVideoFrame(QVideoFrame(image))
+        QTest.mouseDClick(self.w.video, Qt.LeftButton)
+        QTest.qWait(30)
+        host = self.w._fs_host
+        self.assertIsNotNone(host)
+        self.assertTrue(host.isVisible())
+        screen = host.grab().toImage()
+        self.assertGreater(screen.pixelColor(screen.width() // 2, screen.height() // 2).red(), 200)
+        self.assertIs(self.w.player.videoOutput(), self.w.video)
+        QTest.mouseDClick(host, Qt.LeftButton)
+        self.assertIsNone(self.w._fs_host)
+        QTest.mouseDClick(self.w.video, Qt.LeftButton)
+        QTest.keyClick(self.w._fs_host, Qt.Key_Escape)
+        self.assertIsNone(self.w._fs_host)
+        self.assertTrue(self.w.video.isVisible())
+
+    def test_drag_categories_moves_gap_and_saves_without_marking(self):
+        self.w.buckets += [dict(id=f"x{i}", label=f"Test {i}", folder=f"test{i}") for i in range(5)]
+        self.w._build_bucket_buttons()
+        self.w._update_counts()
+        self.w.show()
+        QTest.qWait(20)
+        source, target = self.w.bucket_buttons[:2]
+        old_geometry = target.geometry()
+        with patch.object(self.w, "mark") as mark:
+            QTest.mousePress(source, Qt.LeftButton, pos=source.rect().center())
+            destination = target.mapToGlobal(QPoint(target.width() - 3, target.height() // 2))
+            QTest.mouseMove(source, source.mapFromGlobal(destination))
+            self.assertIs(self.w.bucket_buttons[1], source)
+            self.assertNotEqual(target.geometry(), old_geometry)
+            QTest.mouseRelease(source, Qt.LeftButton, pos=source.rect().center())
+            mark.assert_not_called()
+        self.assertEqual(self.w.buckets[1]["id"], source.bucket_id)
+        self.assertEqual(state.load(self.root)["buckets"][1]["id"], source.bucket_id)
+
+    def test_drag_categories_between_rows(self):
+        self.w.buckets += [dict(id=f"x{i}", label=f"Test {i}", folder=f"test{i}") for i in range(7)]
+        self.w._build_bucket_buttons()
+        self.w._update_counts()
+        self.w.show()
+        QTest.qWait(20)
+        source = self.w.bucket_buttons[0]
+        target = next(b for b in self.w.bucket_buttons if b.y() > 0)
+        with patch.object(self.w, "mark") as mark:
+            QTest.mousePress(source, Qt.LeftButton, pos=source.rect().center())
+            destination = target.mapToGlobal(QPoint(target.width() - 3, target.height() // 2))
+            QTest.mouseMove(source, source.mapFromGlobal(destination))
+            self.assertGreater(source.y(), 0)
+            QTest.mouseRelease(source, Qt.LeftButton, pos=source.rect().center())
+            mark.assert_not_called()
+        self.assertEqual(self.w.buckets.index(next(b for b in self.w.buckets if b["id"] == source.bucket_id)), self.w.bucket_buttons.index(source))
+
+
 if __name__ == "__main__":
     unittest.main()
+
