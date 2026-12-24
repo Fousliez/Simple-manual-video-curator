@@ -536,7 +536,7 @@ class VidCurator(QMainWindow):
         header = QFrame()
         header.setObjectName("headerBar")
         top = QHBoxLayout(header)
-        top.setContentsMargins(14, 9, 14, 9)
+        top.setContentsMargins(14, 2, 14, 2)
         top.setSpacing(12)
         divider = QFrame()
         divider.setObjectName("vDivider")
@@ -708,7 +708,7 @@ class VidCurator(QMainWindow):
         self.body_splitter.setStretchFactor(1, 0)
 
         layout = QVBoxLayout()
-        layout.setContentsMargins(0, 18, 0, 16)
+        layout.setContentsMargins(0, 6, 0, 16)
         layout.setSpacing(12)
         header_row = QHBoxLayout()
         header_row.setContentsMargins(22, 0, 22, 0)
