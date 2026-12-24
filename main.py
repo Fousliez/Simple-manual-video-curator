@@ -866,9 +866,12 @@ class VidCurator(QMainWindow):
         self._fs_host = QWidget()
         self._fs_host.setStyleSheet("background:black;")
         self.setCentralWidget(self._fs_host)
+        self.player.setVideoOutput(None)
         self.stage.removeWidget(self.video)
         self.video.setParent(self._fs_host)
+        self.video.setGeometry(self._fs_host.rect())
         self.video.show()
+        self.player.setVideoOutput(self.video)
         self._fs_controls = QWidget(self._fs_host)
         self._fs_controls.setStyleSheet("background:transparent; border:none;")
         layout = QVBoxLayout(self._fs_controls)
@@ -897,9 +900,20 @@ class VidCurator(QMainWindow):
         self._fs_timer.timeout.connect(self._fs_tick)
         self._fs_last_inside = 0
         self.showFullScreen()
+        QTimer.singleShot(100, self._fs_refresh_video)
         self._fs_controls.hide()
         self._fs_timer.start()
         self._fs_tick()
+
+    def _fs_refresh_video(self):
+        if getattr(self, "_fs_host", None) is None:
+            return
+        self.video.setGeometry(self._fs_host.rect())
+        self.video.show()
+        self.video.raise_()
+        self.player.setVideoOutput(None)
+        self.player.setVideoOutput(self.video)
+        self._fs_controls.raise_()
 
     def _fs_build_buttons(self):
         while self._fs_rows.count():
@@ -958,8 +972,10 @@ class VidCurator(QMainWindow):
         self._fs_timer.stop()
         self._fs_timer.deleteLater()
         self._fs_host = None
+        self.player.setVideoOutput(None)
         self.video.hide()
         self.stage.insertWidget(0, self.video)
+        self.player.setVideoOutput(self.video)
         self.stage.setCurrentWidget(self.photo if self._is_photo() else self.video)
         self.takeCentralWidget()
         self.setCentralWidget(self._fs_normal)
