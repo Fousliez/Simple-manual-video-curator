@@ -633,6 +633,17 @@ class VidCurator(QMainWindow):
         transport.setSpacing(8)
         for b in (self.play_btn, self.prev_btn, self.next_btn):
             transport.addWidget(b)
+        transport.addSpacing(6)
+        percent_row = QHBoxLayout()
+        percent_row.setSpacing(3)
+        for percent in (25, 50, 75):
+            btn = QPushButton(str(percent))
+            btn.setFocusPolicy(Qt.NoFocus)
+            btn.setFixedWidth(42)
+            btn.setToolTip(f"Přejít na {percent} % videa")
+            btn.clicked.connect(lambda checked=False, p=percent: self._seek_percent(p))
+            percent_row.addWidget(btn)
+        transport.addLayout(percent_row)
         transport.addStretch(1)
         self.seek_seconds = self.settings.value("seekSeconds", 5, type=int)
         if self.seek_seconds not in (5, 10, 30, 60):
@@ -1832,6 +1843,10 @@ class VidCurator(QMainWindow):
         if not self.dragging:
             self.slider.setValue(ms)
         self.time_label.setText(f"{fmt(ms)} / {fmt(self.player.duration())}")
+
+    def _seek_percent(self, percent):
+        if self.files and not self._is_photo() and self.player.duration() > 0:
+            self.player.setPosition(self.player.duration() * percent // 100)
 
     def _on_duration(self, ms):
         if self._is_photo():
