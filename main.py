@@ -568,7 +568,7 @@ class VidCurator(QMainWindow):
         maximize_btn.setFixedSize(40, 36)
         maximize_btn.setFocusPolicy(Qt.NoFocus)
         maximize_btn.setAccessibleName("Maximalizovat nebo obnovit okno")
-        maximize_btn.clicked.connect(lambda: self.showNormal() if self.isMaximized() else self.showMaximized())
+        maximize_btn.clicked.connect(self._toggle_window_maximized)
         top.addWidget(maximize_btn)
         top.addWidget(gallery_btn)
         top.addWidget(self.buckets_btn)
@@ -887,6 +887,16 @@ class VidCurator(QMainWindow):
         self.settings.setValue("muted", self.audio.isMuted())
         self.settings.sync()
         self._update_mute_button()
+
+    def _toggle_window_maximized(self):
+        if self.isMaximized():
+            self.showNormal()
+            geometry = getattr(self, "_before_maximize_geometry", None)
+            if geometry is not None:
+                self.setGeometry(geometry)
+        else:
+            self._before_maximize_geometry = self.geometry()
+            self.showMaximized()
 
     def _toggle_fullscreen(self):
         if getattr(self, "_fs_host", None) is not None:
