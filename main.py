@@ -177,8 +177,8 @@ QToolTip {
     background:#1a2333; color:#e7ecf5; border:1px solid #2e3d59;
     padding:6px; border-radius:6px;
 }
-QMessageBox { background:#0f1624; }
-QMessageBox QLabel { color:#e7ecf5; }
+QMessageBox, QDialog#finishSummary { background:#0f1624; }
+QMessageBox QLabel, QDialog#finishSummary QLabel { color:#e7ecf5; }
 """
 
 
@@ -2067,6 +2067,7 @@ class VidCurator(QMainWindow):
 
     def _show_finish_summary(self, summary, reviewed_folder):
         dialog = QDialog(self)
+        dialog.setObjectName("finishSummary")
         dialog.setWindowTitle("Dokončeno")
         dialog.setMinimumWidth(360)
         layout = QVBoxLayout(dialog)
