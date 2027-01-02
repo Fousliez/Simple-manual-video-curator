@@ -2025,6 +2025,7 @@ class VidCurator(QMainWindow):
         if not self._check_move_space(jobs):
             return
 
+        reviewed_folder = self.folder
         self.player.stop()
         self.player.setSource(QUrl())  # release file handle on Windows before moving
 
@@ -2062,7 +2063,40 @@ class VidCurator(QMainWindow):
             summary += "\n\nSoubory s poznámkami, které se nepodařilo přesunout:\n" + "\n".join(
                 f"{Path(p).name}: {msg}" for p, msg in note_errors[:10]
             )
-        QMessageBox.information(self, "Dokončeno", summary)
+        self._show_finish_summary(summary, reviewed_folder)
+
+    def _show_finish_summary(self, summary, reviewed_folder):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Dokončeno")
+        dialog.setMinimumWidth(360)
+        layout = QVBoxLayout(dialog)
+
+        message_row = QHBoxLayout()
+        icon = QLabel()
+        icon.setPixmap(dialog.style().standardIcon(QStyle.SP_MessageBoxInformation).pixmap(32, 32))
+        message_row.addWidget(icon, 0, Qt.AlignTop)
+        message = QLabel(summary)
+        message.setTextFormat(Qt.PlainText)
+        message.setWordWrap(True)
+        message_row.addWidget(message, 1)
+        layout.addLayout(message_row)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        ok = QPushButton("OK")
+        open_folder = QPushButton("Otevřít složku")
+        ok.setDefault(True)
+        open_folder.setAutoDefault(False)
+        ok.clicked.connect(dialog.accept)
+        open_folder.clicked.connect(lambda: dialog.done(2))
+        buttons.addWidget(ok)
+        buttons.addWidget(open_folder)
+        layout.addLayout(buttons)
+        ok.setFocus()
+
+        if dialog.exec() == 2:
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(reviewed_folder.resolve()))):
+                QMessageBox.warning(self, "Nelze otevřít složku", str(reviewed_folder))
 
     def open_bucket(self, index):
         if self.folder is None:

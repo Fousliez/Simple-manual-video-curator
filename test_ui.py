@@ -30,6 +30,7 @@ class UITest(unittest.TestCase):
         self.w.mode = "videos"
         patch.object(self.w, "load").start()
         patch.object(self.w, "_confirm_finish", return_value=True).start()
+        patch.object(self.w, "_show_finish_summary").start()
         patch.object(QMessageBox, "information").start()
         patch.object(QMessageBox, "critical").start()
         self.addCleanup(patch.stopall)
@@ -105,6 +106,33 @@ class UITest(unittest.TestCase):
         self.w.finish()
         self.assertTrue((self.root / "keep" / "a.mp4").exists())
         self.assertTrue((self.root / "maybe" / "c.mp4").exists())
+        self.w._show_finish_summary.assert_called_once_with(
+            "Počet přesunutých souborů: 2.", self.root
+        )
+
+    def test_finish_summary_buttons_open_only_the_reviewed_folder(self):
+        for button_text in ("OK", "Otevřít složku"):
+            with self.subTest(button=button_text):
+                def click_button(dialog):
+                    buttons = dialog.layout().itemAt(1).layout()
+                    ok = buttons.itemAt(1).widget()
+                    open_folder = buttons.itemAt(2).widget()
+                    self.assertEqual(ok.text(), "OK")
+                    self.assertEqual(open_folder.text(), "Otevřít složku")
+                    self.assertTrue(ok.isDefault())
+                    (ok if button_text == "OK" else open_folder).click()
+                    return dialog.result()
+
+                with patch.object(main.QDialog, "exec", click_button), patch.object(
+                    main.QDesktopServices, "openUrl", return_value=True
+                ) as open_url:
+                    # Even if the active folder changes, use the completed review's folder.
+                    self.w.folder = self.root / "keep"
+                    main.VidCurator._show_finish_summary(self.w, "Hotovo", self.root)
+                    if button_text == "OK":
+                        open_url.assert_not_called()
+                    else:
+                        open_url.assert_called_once_with(QUrl.fromLocalFile(str(self.root.resolve())))
 
     def test_finish_retries_locked_file(self):
         path = self.w.files[0]
